@@ -47,6 +47,11 @@ const upload = multer({
 });
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const FALLBACK_GEMINI_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+];
 
 function normalizeGeminiModel(raw?: string): string {
   const m = (raw || '').trim();
@@ -64,30 +69,51 @@ function normalizeGeminiModel(raw?: string): string {
   return m;
 }
 
+function isRetryableModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('NOT_FOUND') ||
+    msg.includes('404') ||
+    msg.includes('no longer available') ||
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('429') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('AbortError') ||
+    msg.includes('timed out')
+  );
+}
+
 async function generateWithFallback(
   ai: GoogleGenAI,
-  model: string,
+  primaryModel: string,
   contents: Parameters<GoogleGenAI['models']['generateContent']>[0]['contents'],
   config: Parameters<GoogleGenAI['models']['generateContent']>[0]['config']
 ) {
-  try {
-    return await ai.models.generateContent({ model, contents, config });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      model !== DEFAULT_GEMINI_MODEL &&
-      (msg.includes('NOT_FOUND') ||
-        msg.includes('404') ||
-        msg.includes('no longer available'))
-    ) {
+  const candidates = Array.from(
+    new Set([primaryModel, ...FALLBACK_GEMINI_MODELS])
+  );
+
+  let lastError: unknown;
+  for (const candidate of candidates) {
+    try {
       return await ai.models.generateContent({
-        model: DEFAULT_GEMINI_MODEL,
+        model: candidate,
         contents,
-        config,
+        config: {
+          ...config,
+          abortSignal: AbortSignal.timeout(25_000),
+        },
       });
+    } catch (err) {
+      lastError = err;
+      if (!isRetryableModelError(err)) {
+        throw err;
+      }
     }
-    throw err;
   }
+  throw lastError;
 }
 
 function resolveClient(req: Request): {
@@ -148,15 +174,22 @@ function parseJsonSafe<T>(rawText: string | undefined): T {
 }
 
 function sendRouteError(res: Response, err: unknown): void {
-  const statusCode =
+  const rawMessage =
+    err instanceof Error ? err.message : 'Unexpected Gemini API error.';
+  let statusCode =
     typeof err === 'object' &&
     err !== null &&
     'statusCode' in err &&
     typeof (err as { statusCode?: number }).statusCode === 'number'
       ? (err as { statusCode: number }).statusCode
       : 500;
-  const rawMessage =
-    err instanceof Error ? err.message : 'Unexpected Gemini API error.';
+  if (statusCode === 500) {
+    if (rawMessage.includes('"code":503') || rawMessage.includes('UNAVAILABLE')) {
+      statusCode = 503;
+    } else if (rawMessage.includes('"code":429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+      statusCode = 429;
+    }
+  }
   res.status(statusCode).json({ error: redactSecrets(rawMessage) });
 }
 
