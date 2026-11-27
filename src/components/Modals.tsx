@@ -1,0 +1,392 @@
+import React, { useState } from 'react';
+import {
+  KeyRound,
+  Loader2,
+  Sparkles,
+  Wand2,
+  X,
+} from 'lucide-react';
+import type { AnimationSpec } from '../types/animation';
+import { BUILT_IN_PRESETS, cloneSpec } from '../engine/presets';
+import { generateSpecFromPrompt } from '../services/geminiClient';
+import type { GeminiClientSettings } from '../storage/projectStorage';
+
+export const PresetsModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onSelectPreset: (spec: AnimationSpec, name: string) => void;
+}> = ({ open, onClose, onSelectPreset }) => {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-semibold text-slate-100">
+              Built-in Canonical Animation Presets
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto">
+          {BUILT_IN_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                onSelectPreset(cloneSpec(preset.spec), preset.name);
+                onClose();
+              }}
+              className="text-left bg-slate-950/90 border border-slate-800 hover:border-cyan-500/60 rounded-xl p-3.5 space-y-1.5 transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-100">
+                  {preset.name}
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">
+                  {preset.category}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                {preset.description}
+              </p>
+              <div className="text-[10px] font-mono text-slate-500 pt-1">
+                {preset.spec.layers.length} layer(s) • {preset.spec.composition.duration}s @{' '}
+                {preset.spec.composition.fps}fps
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const PromptGeneratorModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  currentComp: AnimationSpec['composition'];
+  onGenerated: (spec: AnimationSpec, promptTitle: string) => void;
+}> = ({ open, onClose, currentComp, onGenerated }) => {
+  const [prompt, setPrompt] = useState(
+    'Bold futuristic title "NEXT GEN MOTION" entering word-by-word from below with crisp cyan glow, slight overshoot, and soft blur fade.'
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const spec = await generateSpecFromPrompt(prompt, {
+        width: currentComp.width,
+        height: currentComp.height,
+        fps: currentComp.fps,
+        duration: currentComp.duration,
+      });
+      onGenerated(spec, prompt.slice(0, 32));
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Generation failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Wand2 className="w-4 h-4 text-violet-400" />
+            <h3 className="text-sm font-semibold text-slate-100">
+              Generate Animation from AI Text Prompt
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 space-y-3">
+          <p className="text-xs text-slate-400">
+            Creates a canonical, editable AnimationSpec powered by the exact same preview renderer and Universal AE Export engine.
+          </p>
+          <textarea
+            rows={4}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-800 focus:border-violet-500 rounded-lg p-2.5 text-xs text-slate-100 outline-none"
+            placeholder="Describe text, pacing, stagger, overshoot, colors, and effects..."
+          />
+          {error && (
+            <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading || !prompt.trim()}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-white font-semibold text-xs disabled:opacity-40"
+            >
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{loading ? 'Generating...' : 'Generate Canonical Spec'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const SaveLibraryModal: React.FC<{
+  open: boolean;
+  defaultName: string;
+  onClose: () => void;
+  onSave: (meta: { name: string; category: string; description: string }) => void;
+}> = ({ open, defaultName, onClose, onSave }) => {
+  const [name, setName] = useState(defaultName);
+  const [category, setCategory] = useState('Kinetic Typography');
+  const [description, setDescription] = useState('');
+
+  React.useEffect(() => {
+    if (open) setName(defaultName);
+  }, [open, defaultName]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-slate-100">
+            Save to Personal Animation Library
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave({ name, category, description });
+            setDescription('');
+            onClose();
+          }}
+          className="p-4 space-y-3 text-xs"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">Animation Name</span>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none focus:border-cyan-500"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">Category</span>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none"
+            >
+              <option value="Kinetic Typography">Kinetic Typography</option>
+              <option value="Video Recreations">Video Recreations</option>
+              <option value="Titles">Titles</option>
+              <option value="Lower Thirds">Lower Thirds</option>
+              <option value="Social / Reels">Social / Reels</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">Description (optional)</span>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Notes on timing, easing, or target usage..."
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold"
+            >
+              Save Animation
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const ApiSettingsModal: React.FC<{
+  open: boolean;
+  settings: GeminiClientSettings;
+  serverKeyConfigured: boolean;
+  accessTokenRequired: boolean;
+  onClose: () => void;
+  onSave: (next: GeminiClientSettings) => void;
+}> = ({
+  open,
+  settings,
+  serverKeyConfigured,
+  accessTokenRequired,
+  onClose,
+  onSave,
+}) => {
+  const [apiKey, setApiKey] = useState(settings.apiKey);
+  const [model, setModel] = useState(settings.model || 'gemini-2.5-flash');
+  const [appAccessToken, setAppAccessToken] = useState(
+    settings.appAccessToken || ''
+  );
+
+  React.useEffect(() => {
+    if (open) {
+      setApiKey(settings.apiKey);
+      setModel(settings.model || 'gemini-2.5-flash');
+      setAppAccessToken(settings.appAccessToken || '');
+    }
+  }, [open, settings]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-cyan-400" />
+            <h3 className="text-sm font-semibold text-slate-100">
+              Gemini AI & API Security Settings
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave({
+              apiKey: apiKey.trim(),
+              model: model.trim() || 'gemini-2.5-flash',
+              appAccessToken: appAccessToken.trim(),
+            });
+            onClose();
+          }}
+          className="p-4 space-y-3 text-xs"
+        >
+          <div
+            className={`p-2.5 rounded-lg border text-[11px] ${
+              serverKeyConfigured
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-slate-900 border-slate-800 text-slate-300'
+            }`}
+          >
+            {serverKeyConfigured
+              ? 'Server GEMINI_API_KEY is secured in server .env (never exposed to browser or GitHub).'
+              : 'No server GEMINI_API_KEY in .env. Paste your Gemini API key below (kept in local browser settings only, never exported in JSON backups or Git).'}
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">Gemini API Key</span>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={serverKeyConfigured ? 'Optional override...' : 'AIza...'}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-500"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">
+              App Access Token {accessTokenRequired ? '(Required by server)' : '(Optional)'}
+            </span>
+            <input
+              type="password"
+              value={appAccessToken}
+              onChange={(e) => setAppAccessToken(e.target.value)}
+              placeholder="Matches server APP_ACCESS_TOKEN if configured"
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-500"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">Gemini Model</span>
+            <select
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none"
+            >
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (Higher reasoning)</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+            </select>
+          </label>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold"
+            >
+              Save Settings
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

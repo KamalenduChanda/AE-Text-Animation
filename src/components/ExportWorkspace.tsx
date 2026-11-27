@@ -1,0 +1,467 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  Download,
+  FileCode2,
+  FileJson,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react';
+import type { ProjectState } from '../types/animation';
+import { generateJSX } from '../export/jsxGenerator';
+import { generateAllExpressions } from '../export/expressionGenerator';
+import { generateContextualGuide } from '../export/guideGenerator';
+import {
+  exportProjectBackupJson,
+  importProjectBackupJson,
+} from '../export/backupExporter';
+import { validateExport } from '../export/validator';
+
+interface ExportWorkspaceProps {
+  project: ProjectState;
+  onImportProjectBackup: (imported: ProjectState) => void;
+}
+
+type ExportSubTab = 'jsx' | 'expressions' | 'guide' | 'backup';
+
+function downloadTextFile(filename: string, content: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
+  project,
+  onImportProjectBackup,
+}) => {
+  const [subTab, setSubTab] = useState<ExportSubTab>('jsx');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Always generated fresh from latest live canonical AnimationSpec
+  const jsxCode = useMemo(() => generateJSX(project.spec), [project.spec]);
+  const expressions = useMemo(
+    () => generateAllExpressions(project.spec),
+    [project.spec]
+  );
+  const validation = useMemo(
+    () => validateExport(project.spec, jsxCode, expressions),
+    [project.spec, jsxCode, expressions]
+  );
+  const guide = useMemo(
+    () => generateContextualGuide(project.spec, validation),
+    [project.spec, validation]
+  );
+  const backupJson = useMemo(
+    () => exportProjectBackupJson(project),
+    [project]
+  );
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleImportJsonFile = async (file: File) => {
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const restored = importProjectBackupJson(text);
+      onImportProjectBackup(restored);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to import JSON.');
+    }
+  };
+
+  const safeFileBase =
+    project.spec.composition.name.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'MotionCraft';
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 overflow-hidden">
+      {/* Live Validation & Compatibility Banner */}
+      <div
+        className={`rounded-xl border p-3 flex flex-col gap-2 shrink-0 ${
+          !validation.valid
+            ? 'bg-rose-500/10 border-rose-500/40'
+            : validation.fullyCompatible
+              ? 'bg-emerald-500/10 border-emerald-500/35'
+              : 'bg-amber-500/10 border-amber-500/35'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            {!validation.valid ? (
+              <ShieldAlert className="w-5 h-5 text-rose-400" />
+            ) : validation.fullyCompatible ? (
+              <ShieldCheck className="w-5 h-5 text-emerald-400" />
+            ) : (
+              <AlertTriangle className="w-5 h-5 text-amber-400" />
+            )}
+            <div>
+              <div className="text-xs font-semibold text-slate-100">
+                Export Validation: {validation.statusLabel}
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Live verified against current canonical spec (Origin:{' '}
+                <span className="font-mono">{project.spec.source}</span>,{' '}
+                {project.spec.layers.length} layer(s), {expressions.length}{' '}
+                expression(s))
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px]">
+            {validation.checkedFonts.map((f) => (
+              <span
+                key={f.fontFamily}
+                className={`px-2 py-0.5 rounded border font-mono ${
+                  f.status === 'standard'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                }`}
+              >
+                Font: {f.fontFamily} (
+                {f.status === 'standard' ? 'Standard' : 'Install Recommended'})
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {validation.issues.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 pt-1">
+            {validation.issues.map((issue) => (
+              <div
+                key={issue.id}
+                className={`px-2.5 py-1.5 rounded border text-[11px] ${
+                  issue.severity === 'error'
+                    ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                    : 'bg-slate-950/70 border-amber-500/30 text-amber-200'
+                }`}
+              >
+                <span className="font-semibold uppercase mr-1.5">
+                  [{issue.severity}]
+                </span>
+                <span>{issue.message}</span>
+                {issue.detail && (
+                  <p className="text-[10px] text-slate-400 mt-0.5">{issue.detail}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Sub-Tabs */}
+      <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
+        <div className="flex items-center gap-1 bg-[#0d111a] border border-slate-800 rounded-lg p-1">
+          <button
+            type="button"
+            onClick={() => setSubTab('jsx')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium ${
+              subTab === 'jsx'
+                ? 'bg-cyan-500/20 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FileCode2 className="w-3.5 h-3.5" />
+            <span>After Effects JSX</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('expressions')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium ${
+              subTab === 'expressions'
+                ? 'bg-cyan-500/20 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>AE Expressions ({expressions.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('guide')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium ${
+              subTab === 'guide'
+                ? 'bg-cyan-500/20 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Installation Guide</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('backup')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium ${
+              subTab === 'backup'
+                ? 'bg-cyan-500/20 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FileJson className="w-3.5 h-3.5" />
+            <span>Project Backup (.json)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-Tab Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        {subTab === 'jsx' && (
+          <div className="bg-[#0b0f18] border border-slate-800 rounded-xl overflow-hidden flex flex-col h-full">
+            <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#0e131f]">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-100">
+                  {safeFileBase}.jsx — Runnable After Effects ExtendScript
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Recreates composition, layers, typography, keyframes, KeyframeEase, Text Animators, Expression Selectors, and supported effects while keeping every layer editable.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleCopy('jsx', jsxCode)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+                >
+                  {copiedId === 'jsx' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedId === 'jsx' ? 'Copied' : 'Copy JSX'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!validation.valid}
+                  onClick={() =>
+                    downloadTextFile(
+                      `${safeFileBase}.jsx`,
+                      jsxCode,
+                      'application/javascript'
+                    )
+                  }
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs disabled:opacity-40"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download .jsx Script</span>
+                </button>
+              </div>
+            </div>
+
+            <pre className="p-4 text-[11px] font-mono text-slate-200 overflow-auto flex-1 leading-relaxed bg-[#07090e]">
+              {jsxCode}
+            </pre>
+          </div>
+        )}
+
+        {subTab === 'expressions' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-4">
+            {expressions.map((expr) => (
+              <div
+                key={expr.id}
+                className="bg-[#0b0f18] border border-slate-800 rounded-xl overflow-hidden flex flex-col"
+              >
+                <div className="px-3 py-2 border-b border-slate-800 bg-[#0e131f] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-cyan-300">
+                        {expr.propertyName}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                        {expr.layerName}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-mono text-amber-300/90 truncate mt-0.5">
+                      Paste at: {expr.aePropertyPath}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(expr.id, expr.code)}
+                    className="flex items-center gap-1 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200 hover:bg-slate-800 shrink-0"
+                  >
+                    {copiedId === expr.id ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>{copiedId === expr.id ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <pre className="p-3 text-[11px] font-mono text-slate-200 bg-[#07090e] overflow-x-auto max-h-56 leading-relaxed">
+                  {expr.code}
+                </pre>
+
+                <div className="px-3 py-2 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1">
+                  <p>{expr.notes}</p>
+                  {expr.parameters.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {expr.parameters.map((p, idx) => (
+                        <span
+                          key={idx}
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300"
+                          title={p.description}
+                        >
+                          {p.name}: {p.value}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {subTab === 'guide' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-4">
+            <div className="bg-[#0b0f18] border border-slate-800 rounded-xl p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-cyan-300">
+                Option 1: Running the After Effects JSX Script
+              </h3>
+              <ol className="space-y-2.5">
+                {guide.jsxSteps.map((s) => (
+                  <li
+                    key={s.step}
+                    className="bg-slate-950/70 border border-slate-800 rounded-lg p-3"
+                  >
+                    <div className="text-xs font-semibold text-slate-100">
+                      {s.step}. {s.title}
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                      {s.detail}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="bg-[#0b0f18] border border-slate-800 rounded-xl p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-violet-300">
+                Option 2: Installing Individual AE Expressions
+              </h3>
+              <ol className="space-y-2.5">
+                {guide.expressionSteps.map((s) => (
+                  <li
+                    key={s.step}
+                    className="bg-slate-950/70 border border-slate-800 rounded-lg p-3"
+                  >
+                    <div className="text-xs font-semibold text-slate-100">
+                      {s.step}. {s.title}
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                      {s.detail}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="lg:col-span-2 bg-[#0b0f18] border border-slate-800 rounded-xl p-4 space-y-2.5">
+              <h3 className="text-sm font-semibold text-amber-300">
+                Contextual Troubleshooting Notes
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {guide.troubleshootingNotes.map((n, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-slate-950/70 border border-slate-800 rounded-lg p-3"
+                  >
+                    <div className="text-xs font-semibold text-slate-200">
+                      {n.issue}
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                      {n.resolution}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {subTab === 'backup' && (
+          <div className="bg-[#0b0f18] border border-slate-800 rounded-xl overflow-hidden flex flex-col h-full">
+            <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap bg-[#0e131f]">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Full Project Backup (.json) — Private API Keys Excluded</span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Exports canonical AnimationSpec, project settings, text, keyframes, parameters, reference analysis metadata, versions, and chat history.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import Backup JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadTextFile(
+                      `${safeFileBase}.motioncraft.json`,
+                      backupJson,
+                      'application/json'
+                    )
+                  }
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Backup .json</span>
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportJsonFile(f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+            </div>
+
+            {importError && (
+              <div className="m-3 p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                {importError}
+              </div>
+            )}
+
+            <pre className="p-4 text-[11px] font-mono text-slate-300 overflow-auto flex-1 bg-[#07090e]">
+              {backupJson}
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
