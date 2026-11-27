@@ -61,9 +61,7 @@ export const App: React.FC = () => {
   );
   const [history, setHistory] = useState<HistoryStack>({ past: [], future: [] });
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
-  const [chatOpen, setChatOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
-  );
+  const [chatOpen, setChatOpen] = useState(false);
 
   const [previewSettings, setPreviewSettings] = useState<PreviewSettings>(() =>
     loadPreviewSettings()
@@ -324,9 +322,9 @@ export const App: React.FC = () => {
               }
               onUpdateSpec={updateSpec}
               previewSettings={previewSettings}
-              onChangePreviewSettings={setPreviewSettings}
               headerFpsRef={headerFpsRef}
               headerOffscreenRef={headerOffscreenRef}
+              onOpenPromptGen={() => setPromptGenOpen(true)}
             />
           )}
 

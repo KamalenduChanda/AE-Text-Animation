@@ -4,6 +4,8 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Download,
@@ -49,6 +51,8 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
   const [subTab, setSubTab] = useState<ExportSubTab>('jsx');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [showValidationDetails, setShowValidationDetails] = useState(false);
+  const [showRawJsx, setShowRawJsx] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   // Always generated fresh from latest live canonical AnimationSpec
@@ -129,23 +133,28 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-[11px]">
-            {validation.checkedFonts.map((f) => (
-              <span
-                key={f.fontFamily}
-                className={`px-2 py-0.5 rounded border font-mono ${
-                  f.status === 'standard'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                }`}
+            {validation.issues.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowValidationDetails((v) => !v)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800"
               >
-                Font: {f.fontFamily} (
-                {f.status === 'standard' ? 'Standard' : 'Install Recommended'})
-              </span>
-            ))}
+                <span>
+                  {showValidationDetails
+                    ? 'Hide Notes'
+                    : `View ${validation.issues.length} Note(s)`}
+                </span>
+                {showValidationDetails ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
           </div>
         </div>
 
-        {validation.issues.length > 0 && (
+        {(showValidationDetails || !validation.valid) && validation.issues.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 pt-1">
             {validation.issues.map((issue) => (
               <div
@@ -226,21 +235,21 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
       {/* Sub-Tab Content */}
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         {subTab === 'jsx' && (
-          <div className="bg-[#0b0f18] border border-slate-800 rounded-xl overflow-hidden flex flex-col h-full">
-            <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#0e131f]">
-              <div>
-                <h3 className="text-xs font-semibold text-slate-100">
-                  {safeFileBase}.jsx — Runnable After Effects ExtendScript
+          <div className="bg-[#0b0f18] border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap bg-[#0e131f]">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-slate-100">
+                  1-Click After Effects Script ({safeFileBase}.jsx)
                 </h3>
-                <p className="text-[11px] text-slate-400">
-                  Recreates composition, layers, typography, keyframes, KeyframeEase, Text Animators, Expression Selectors, and supported effects while keeping every layer editable.
+                <p className="text-xs text-slate-400">
+                  Creates the full editable composition in After Effects: layers, fonts, keyframes, easing, Text Animators, and effects.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => void handleCopy('jsx', jsxCode)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+                  className="flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
                 >
                   {copiedId === 'jsx' ? (
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -259,7 +268,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                       'application/javascript'
                     )
                   }
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs disabled:opacity-40"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs disabled:opacity-40"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download .jsx Script</span>
@@ -267,9 +276,50 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
               </div>
             </div>
 
-            <pre className="p-4 text-[11px] font-mono text-slate-200 overflow-auto flex-1 leading-relaxed bg-[#07090e]">
-              {jsxCode}
-            </pre>
+            <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5 bg-slate-950/40 border-b border-slate-800/80 text-xs">
+              <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
+                <div className="font-semibold text-cyan-300">Step 1</div>
+                <p className="text-slate-300 text-[11px] mt-0.5">
+                  Click <strong>Download .jsx Script</strong> above.
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
+                <div className="font-semibold text-cyan-300">Step 2</div>
+                <p className="text-slate-300 text-[11px] mt-0.5">
+                  In After Effects, choose <strong>File &gt; Scripts &gt; Run Script File...</strong>
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
+                <div className="font-semibold text-cyan-300">Step 3</div>
+                <p className="text-slate-300 text-[11px] mt-0.5">
+                  Select <strong>{safeFileBase}.jsx</strong> and your composition opens ready to edit.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-4 py-2.5 flex items-center justify-between bg-[#0b0f18]">
+              <button
+                type="button"
+                onClick={() => setShowRawJsx((v) => !v)}
+                className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
+              >
+                {showRawJsx ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-cyan-400" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>{showRawJsx ? 'Hide Script Code' : 'View Script Code'}</span>
+              </button>
+              <span className="text-[11px] font-mono text-slate-500">
+                {jsxCode.split('\n').length} lines (ExtendScript ES3)
+              </span>
+            </div>
+
+            {showRawJsx && (
+              <pre className="p-4 text-[11px] font-mono text-slate-200 overflow-auto max-h-[420px] leading-relaxed bg-[#07090e] border-t border-slate-800">
+                {jsxCode}
+              </pre>
+            )}
           </div>
         )}
 

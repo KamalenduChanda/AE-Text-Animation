@@ -39,12 +39,8 @@ interface ChatAssistantProps {
 
 const EXAMPLE_PROMPTS = [
   'Make the animation 20% slower.',
-  'Increase the bounce.',
-  'Make the entrance more cinematic.',
   'Add a slight overshoot.',
-  'Change the animation direction.',
-  'Make the exit smoother.',
-  'Recreate the movement using opacity and position instead of scale.',
+  'Make the entrance more cinematic.',
   'Explain how this animation works in After Effects.',
 ];
 

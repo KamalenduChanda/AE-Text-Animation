@@ -19,7 +19,6 @@ import { PreviewEngine } from '../engine/previewEngine';
 interface PreviewCanvasProps {
   spec: AnimationSpec;
   previewSettings: PreviewSettings;
-  onChangePreviewSettings?: (next: PreviewSettings) => void;
   externalEngineRef?: React.MutableRefObject<PreviewEngine | null>;
   headerFpsRef?: React.RefObject<HTMLSpanElement | null>;
   headerOffscreenRef?: React.RefObject<HTMLSpanElement | null>;
@@ -32,7 +31,6 @@ interface PreviewCanvasProps {
 export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   spec,
   previewSettings,
-  onChangePreviewSettings,
   externalEngineRef,
   headerFpsRef,
   headerOffscreenRef,
@@ -317,22 +315,6 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
               <Grid className="w-3 h-3" />
               <span>Guides</span>
             </button>
-            {onChangePreviewSettings && (
-              <label className="flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-slate-900 border border-slate-800 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={previewSettings.useOffscreenCanvas}
-                  onChange={(e) =>
-                    onChangePreviewSettings({
-                      ...previewSettings,
-                      useOffscreenCanvas: e.target.checked,
-                    })
-                  }
-                  className="accent-cyan-400"
-                />
-                <span>OffscreenCanvas</span>
-              </label>
-            )}
           </div>
         </div>
       </div>

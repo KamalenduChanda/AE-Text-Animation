@@ -2,12 +2,15 @@ import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   FileVideo,
   Film,
   Loader2,
   RefreshCw,
   ScanEye,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -76,6 +79,8 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
 
   const [subTab, setSubTab] = useState<SubTab>('upload');
   const [dragOver, setDragOver] = useState(false);
+  const [showAdvancedAnalysis, setShowAdvancedAnalysis] = useState(false);
+  const [showFullBreakdown, setShowFullBreakdown] = useState(false);
 
   const [useEntireVideo, setUseEntireVideo] = useState(true);
   const [rangeStart, setRangeStart] = useState(referenceMeta?.rangeStart ?? 0);
@@ -507,194 +512,219 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
             )}
           </div>
 
-          {/* Right: Video Analysis Controls & Action */}
+          {/* Right: Simple Primary Action + Collapsible Advanced Analysis Controls */}
           <div className="lg:col-span-5 flex flex-col gap-3">
-            <div className="bg-[#0b0f18] border border-slate-800 rounded-xl p-3.5 space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Video Analysis Controls
-              </h3>
+            <div className="bg-[#0b0f18] border border-slate-800 rounded-xl p-4 space-y-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Analyze & Recreate with Gemini
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Automatically detects text movement, stagger timing, easing, colors, and effects to build an editable animation.
+                </p>
+              </div>
 
-              {/* Time Range */}
-              <div className="space-y-2 border-b border-slate-800/80 pb-3">
-                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useEntireVideo}
-                    onChange={(e) => setUseEntireVideo(e.target.checked)}
-                    className="accent-cyan-400"
-                  />
-                  <span>Analyze Entire Video</span>
-                </label>
-
-                {!useEntireVideo && referenceMeta && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[10px] text-slate-400">Start (sec)</span>
-                      <input
-                        type="number"
-                        step={0.1}
-                        min={0}
-                        max={referenceMeta.duration}
-                        value={rangeStart}
-                        onChange={(e) => setRangeStart(Math.max(0, Number(e.target.value) || 0))}
-                        className="bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-xs"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[10px] text-slate-400">End (sec)</span>
-                      <input
-                        type="number"
-                        step={0.1}
-                        min={0.1}
-                        max={referenceMeta.duration}
-                        value={rangeEnd}
-                        onChange={(e) =>
-                          setRangeEnd(
-                            Math.min(
-                              referenceMeta.duration,
-                              Math.max(rangeStart + 0.1, Number(e.target.value) || 1)
-                            )
-                          )
-                        }
-                        className="bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-xs"
-                      />
-                    </label>
-                  </div>
+              <button
+                type="button"
+                disabled={!session.videoUrl || running}
+                onClick={() => void handleAnalyzeAndRecreate()}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:opacity-95 text-slate-950 font-semibold text-sm disabled:opacity-40 shadow-lg"
+              >
+                {running ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
                 )}
-              </div>
+                <span>{running ? 'Analyzing Video...' : 'Recreate Animation'}</span>
+              </button>
 
-              {/* Extraction & Detail Settings */}
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[10px] text-slate-400">Sampling Density</span>
-                  <select
-                    value={samplingDensity}
-                    onChange={(e) =>
-                      setSamplingDensity(
-                        e.target.value as 'sparse' | 'balanced' | 'dense'
-                      )
-                    }
-                    className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
-                  >
-                    <option value="sparse">Sparse (Fast, ~8-16 frames)</option>
-                    <option value="balanced">Balanced (~16-20 frames)</option>
-                    <option value="dense">Dense (~26-34 frames)</option>
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[10px] text-slate-400">Analysis Detail</span>
-                  <select
-                    value={analysisDetail}
-                    onChange={(e) =>
-                      setAnalysisDetail(
-                        e.target.value as 'low' | 'medium' | 'high'
-                      )
-                    }
-                    className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
-                  >
-                    <option value="low">Low (512px)</option>
-                    <option value="medium">Medium (720px)</option>
-                    <option value="high">High (960px + finer timing)</option>
-                  </select>
-                </label>
-
-                <label className="col-span-2 flex flex-col gap-1">
-                  <span className="text-[10px] text-slate-400">Gemini Input Method</span>
-                  <select
-                    value={inputMethod}
-                    onChange={(e) =>
-                      setInputMethod(
-                        e.target.value as 'auto' | 'frames-only' | 'files-api'
-                      )
-                    }
-                    className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
-                  >
-                    <option value="auto">
-                      Auto (Adaptive Frames; Gemini Files API for &gt;15MB videos)
-                    </option>
-                    <option value="frames-only">
-                      Timestamped Adaptive Frames Only
-                    </option>
-                    <option value="files-api">
-                      Always Upload Video via Gemini Files API + Frames
-                    </option>
-                  </select>
-                </label>
-
-                <label className="col-span-2 flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={autoExtract}
-                    onChange={(e) => setAutoExtract(e.target.checked)}
-                    className="accent-cyan-400"
-                  />
-                  <span>Automatic frame extraction before analysis</span>
-                </label>
-
-                <label className="col-span-2 flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={motionDetection}
-                    onChange={(e) => setMotionDetection(e.target.checked)}
-                    className="accent-cyan-400"
-                  />
-                  <span>
-                    Automatic scene / transition & motion-burst detection
-                  </span>
-                </label>
-              </div>
-
-              {/* Actions */}
-              <div className="flex flex-col gap-2 pt-2">
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={!session.videoUrl || running}
-                    onClick={() => void runExtractionOnly()}
-                    className="flex-1 py-2 px-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 text-xs font-medium text-slate-200 disabled:opacity-40"
-                  >
-                    Preview Extracted Frames
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!session.videoUrl || running}
-                    onClick={() => void handleAnalyzeAndRecreate()}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-500 hover:opacity-95 text-slate-950 font-semibold text-xs disabled:opacity-40"
-                  >
-                    {running ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-4 h-4" />
-                    )}
-                    <span>{running ? 'Analyzing...' : 'Recreate with Gemini'}</span>
-                  </button>
+              {(running || progressPct > 0) && (
+                <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-300 truncate">{statusMessage}</span>
+                    <span className="font-mono text-cyan-400">{progressPct}%</span>
+                  </div>
+                  <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${progressPct}%` }}
+                      className="h-full bg-gradient-to-r from-cyan-400 to-indigo-400 transition-all duration-200"
+                    />
+                  </div>
+                  {filesApiStatus && (
+                    <div className="text-[10px] font-mono text-emerald-300">
+                      Gemini Files API: {filesApiStatus}
+                    </div>
+                  )}
                 </div>
+              )}
 
-                {(running || progressPct > 0) && (
-                  <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-300 truncate">{statusMessage}</span>
-                      <span className="font-mono text-cyan-400">{progressPct}%</span>
-                    </div>
-                    <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        style={{ width: `${progressPct}%` }}
-                        className="h-full bg-gradient-to-r from-cyan-400 to-indigo-400 transition-all duration-200"
-                      />
-                    </div>
-                    {filesApiStatus && (
-                      <div className="text-[10px] font-mono text-emerald-300">
-                        Gemini Files API: {filesApiStatus}
-                      </div>
+              {errorMsg && (
+                <div className="bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5 text-xs text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Progressive Disclosure: Advanced Analysis Options */}
+              <div className="border-t border-slate-800/80 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedAnalysis((v) => !v)}
+                  className="w-full flex items-center justify-between text-xs text-slate-300 hover:text-white py-1"
+                >
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Advanced Analysis Options</span>
+                  </span>
+                  <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                    <span>{showAdvancedAnalysis ? 'Hide' : 'Auto settings active'}</span>
+                    {showAdvancedAnalysis ? (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
                     )}
-                  </div>
-                )}
+                  </span>
+                </button>
 
-                {errorMsg && (
-                  <div className="bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5 text-xs text-rose-300 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{errorMsg}</span>
+                {showAdvancedAnalysis && (
+                  <div className="mt-2.5 space-y-3 pt-2 border-t border-slate-800/60">
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={useEntireVideo}
+                          onChange={(e) => setUseEntireVideo(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        <span>Analyze Entire Video</span>
+                      </label>
+
+                      {!useEntireVideo && referenceMeta && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[10px] text-slate-400">Start (sec)</span>
+                            <input
+                              type="number"
+                              step={0.1}
+                              min={0}
+                              max={referenceMeta.duration}
+                              value={rangeStart}
+                              onChange={(e) =>
+                                setRangeStart(Math.max(0, Number(e.target.value) || 0))
+                              }
+                              className="bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-xs"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[10px] text-slate-400">End (sec)</span>
+                            <input
+                              type="number"
+                              step={0.1}
+                              min={0.1}
+                              max={referenceMeta.duration}
+                              value={rangeEnd}
+                              onChange={(e) =>
+                                setRangeEnd(
+                                  Math.min(
+                                    referenceMeta.duration,
+                                    Math.max(rangeStart + 0.1, Number(e.target.value) || 1)
+                                  )
+                                )
+                              }
+                              className="bg-slate-950 border border-slate-800 rounded px-2 py-1 font-mono text-xs"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[10px] text-slate-400">Sampling Density</span>
+                        <select
+                          value={samplingDensity}
+                          onChange={(e) =>
+                            setSamplingDensity(
+                              e.target.value as 'sparse' | 'balanced' | 'dense'
+                            )
+                          }
+                          className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
+                        >
+                          <option value="sparse">Sparse</option>
+                          <option value="balanced">Balanced</option>
+                          <option value="dense">Dense</option>
+                        </select>
+                      </label>
+
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[10px] text-slate-400">Analysis Detail</span>
+                        <select
+                          value={analysisDetail}
+                          onChange={(e) =>
+                            setAnalysisDetail(
+                              e.target.value as 'low' | 'medium' | 'high'
+                            )
+                          }
+                          className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
+                        >
+                          <option value="low">Low (512px)</option>
+                          <option value="medium">Medium (720px)</option>
+                          <option value="high">High (960px)</option>
+                        </select>
+                      </label>
+
+                      <label className="col-span-2 flex flex-col gap-1">
+                        <span className="text-[10px] text-slate-400">Gemini Input Method</span>
+                        <select
+                          value={inputMethod}
+                          onChange={(e) =>
+                            setInputMethod(
+                              e.target.value as 'auto' | 'frames-only' | 'files-api'
+                            )
+                          }
+                          className="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs"
+                        >
+                          <option value="auto">
+                            Auto (Frames + Gemini Files API for &gt;15MB)
+                          </option>
+                          <option value="frames-only">
+                            Timestamped Adaptive Frames Only
+                          </option>
+                          <option value="files-api">
+                            Always Gemini Files API + Frames
+                          </option>
+                        </select>
+                      </label>
+
+                      <label className="col-span-2 flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoExtract}
+                          onChange={(e) => setAutoExtract(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        <span>Automatic frame extraction</span>
+                      </label>
+
+                      <label className="col-span-2 flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={motionDetection}
+                          onChange={(e) => setMotionDetection(e.target.checked)}
+                          className="accent-cyan-400"
+                        />
+                        <span>Automatic motion & transition burst detection</span>
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!session.videoUrl || running}
+                      onClick={() => void runExtractionOnly()}
+                      className="w-full py-1.5 px-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 text-xs text-slate-200 disabled:opacity-40"
+                    >
+                      Preview Extracted Frames Only
+                    </button>
                   </div>
                 )}
               </div>
@@ -758,99 +788,124 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* 15 Analysis Observations Grid */}
-              <div className="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-2.5">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  15-Point Video Motion Analysis
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                  {Object.entries(analysis.timelineObservations).map(([k, v]) => (
-                    <div
-                      key={k}
-                      className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"
-                    >
-                      <div className="text-[10px] font-semibold uppercase text-cyan-400 mb-1">
-                        {k.replace(/([A-Z])/g, ' $1')}
-                      </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">{v}</p>
-                    </div>
-                  ))}
-                </div>
+              {/* Collapsible Detailed 15-Point Audit & Property Table */}
+              <div className="bg-[#0d111a] border border-slate-800 rounded-xl p-3">
+                <button
+                  type="button"
+                  onClick={() => setShowFullBreakdown((v) => !v)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-slate-200"
+                >
+                  <span>
+                    Technical Breakdown ({analysis.layers.length} layer(s), 15-point analysis)
+                  </span>
+                  <span className="flex items-center gap-1 text-[11px] text-cyan-300">
+                    <span>{showFullBreakdown ? 'Hide Details' : 'Show Details'}</span>
+                    {showFullBreakdown ? (
+                      <ChevronDown className="w-4 h-4" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4" />
+                    )}
+                  </span>
+                </button>
               </div>
 
-              {/* Per-Layer & Per-Property Structured Table */}
-              {analysis.layers.map((layer, idx) => (
-                <div
-                  key={idx}
-                  className="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <h4 className="text-xs font-semibold text-slate-100">
-                        Layer {idx + 1}: {layer.layerName} — "{layer.textContent}"
-                      </h4>
-                      <p className="text-[11px] text-slate-400">
-                        Font: {layer.estimatedFontFamily} ({layer.estimatedFontWeight}) @{' '}
-                        {layer.estimatedFontSize}px • Color {layer.textColor} • Sequencing:{' '}
-                        {layer.sequencingMode} ({layer.sequencingOrder})
-                      </p>
+              {showFullBreakdown && (
+                <>
+                  {/* 15 Analysis Observations Grid */}
+                  <div className="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-2.5">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      15-Point Video Motion Analysis
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                      {Object.entries(analysis.timelineObservations).map(([k, v]) => (
+                        <div
+                          key={k}
+                          className="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"
+                        >
+                          <div className="text-[10px] font-semibold uppercase text-cyan-400 mb-1">
+                            {k.replace(/([A-Z])/g, ' $1')}
+                          </div>
+                          <p className="text-[11px] text-slate-300 leading-relaxed">{v}</p>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-[11px] border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400">
-                          <th className="py-1.5 pr-3">Property</th>
-                          <th className="py-1.5 pr-3">Initial</th>
-                          <th className="py-1.5 pr-3">Final</th>
-                          <th className="py-1.5 pr-3">Start</th>
-                          <th className="py-1.5 pr-3">End</th>
-                          <th className="py-1.5 pr-3">Delay</th>
-                          <th className="py-1.5 pr-3">Stagger</th>
-                          <th className="py-1.5 pr-3">Easing</th>
-                          <th className="py-1.5 pr-3">Target</th>
-                          <th className="py-1.5">Confidence</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {layer.properties.map((p, pIdx) => (
-                          <tr
-                            key={p.id || pIdx}
-                            className="border-b border-slate-800/50 text-slate-200"
-                          >
-                            <td className="py-1.5 pr-3 font-mono text-cyan-300">
-                              {p.property}
-                            </td>
-                            <td className="py-1.5 pr-3 font-mono">{p.initialValue}</td>
-                            <td className="py-1.5 pr-3 font-mono">{p.finalValue}</td>
-                            <td className="py-1.5 pr-3 font-mono">{p.startTime}s</td>
-                            <td className="py-1.5 pr-3 font-mono">{p.endTime}s</td>
-                            <td className="py-1.5 pr-3 font-mono">{p.delay}s</td>
-                            <td className="py-1.5 pr-3 font-mono">{p.stagger}s</td>
-                            <td className="py-1.5 pr-3">{p.easing?.type}</td>
-                            <td className="py-1.5 pr-3">{p.animationTarget}</td>
-                            <td className="py-1.5">
-                              <span
-                                className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
-                                  p.confidenceLevel >= 0.75
-                                    ? 'bg-emerald-500/15 text-emerald-300'
-                                    : p.confidenceLevel >= 0.5
-                                      ? 'bg-amber-500/15 text-amber-300'
-                                      : 'bg-rose-500/15 text-rose-300'
-                                }`}
+                  {/* Per-Layer & Per-Property Structured Table */}
+                  {analysis.layers.map((layer, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <h4 className="text-xs font-semibold text-slate-100">
+                            Layer {idx + 1}: {layer.layerName} — "{layer.textContent}"
+                          </h4>
+                          <p className="text-[11px] text-slate-400">
+                            Font: {layer.estimatedFontFamily} ({layer.estimatedFontWeight}) @{' '}
+                            {layer.estimatedFontSize}px • Color {layer.textColor} • Sequencing:{' '}
+                            {layer.sequencingMode} ({layer.sequencingOrder})
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[11px] border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-800 text-slate-400">
+                              <th className="py-1.5 pr-3">Property</th>
+                              <th className="py-1.5 pr-3">Initial</th>
+                              <th className="py-1.5 pr-3">Final</th>
+                              <th className="py-1.5 pr-3">Start</th>
+                              <th className="py-1.5 pr-3">End</th>
+                              <th className="py-1.5 pr-3">Delay</th>
+                              <th className="py-1.5 pr-3">Stagger</th>
+                              <th className="py-1.5 pr-3">Easing</th>
+                              <th className="py-1.5 pr-3">Target</th>
+                              <th className="py-1.5">Confidence</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {layer.properties.map((p, pIdx) => (
+                              <tr
+                                key={p.id || pIdx}
+                                className="border-b border-slate-800/50 text-slate-200"
                               >
-                                {Math.round(p.confidenceLevel * 100)}%
-                                {p.isEstimated ? ' (Est.)' : ''}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))}
+                                <td className="py-1.5 pr-3 font-mono text-cyan-300">
+                                  {p.property}
+                                </td>
+                                <td className="py-1.5 pr-3 font-mono">{p.initialValue}</td>
+                                <td className="py-1.5 pr-3 font-mono">{p.finalValue}</td>
+                                <td className="py-1.5 pr-3 font-mono">{p.startTime}s</td>
+                                <td className="py-1.5 pr-3 font-mono">{p.endTime}s</td>
+                                <td className="py-1.5 pr-3 font-mono">{p.delay}s</td>
+                                <td className="py-1.5 pr-3 font-mono">{p.stagger}s</td>
+                                <td className="py-1.5 pr-3">{p.easing?.type}</td>
+                                <td className="py-1.5 pr-3">{p.animationTarget}</td>
+                                <td className="py-1.5">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                                      p.confidenceLevel >= 0.75
+                                        ? 'bg-emerald-500/15 text-emerald-300'
+                                        : p.confidenceLevel >= 0.5
+                                          ? 'bg-amber-500/15 text-amber-300'
+                                          : 'bg-rose-500/15 text-rose-300'
+                                    }`}
+                                  >
+                                    {Math.round(p.confidenceLevel * 100)}%
+                                    {p.isEstimated ? ' (Est.)' : ''}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
             </>
           )}
         </div>

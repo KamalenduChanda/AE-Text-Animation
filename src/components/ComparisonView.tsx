@@ -24,6 +24,7 @@ import { captureVideoFrameDataUrl } from '../video/frameExtractor';
 import { analyzeDifferencesWithGemini } from '../services/geminiClient';
 import { applyDifferenceRecommendations } from '../engine/specMutations';
 import { EffectControls } from './EffectControls';
+import { SimpleControls } from './SimpleControls';
 
 interface ComparisonViewProps {
   videoUrl: string | null;
@@ -62,6 +63,7 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
   const [diffResult, setDiffResult] = useState<DifferenceAnalysisResult | null>(
     null
   );
+  const [fineTuneMode, setFineTuneMode] = useState<'simple' | 'pro'>('simple');
 
   const rangeStart = referenceMeta?.rangeStart ?? 0;
   const maxDuration = useMemo(() => {
@@ -560,19 +562,57 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
         )}
       </div>
 
-      {/* Right Quick-Adjust Effect Controls alongside Comparison */}
-      <aside className="w-full lg:w-[320px] shrink-0 bg-[#0b0e16] border border-slate-800 rounded-xl p-2.5 overflow-hidden flex flex-col">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 px-1">
-          Live Reference Fine-Tuning
+      {/* Right Quick-Adjust Controls alongside Comparison */}
+      <aside className="w-full lg:w-[320px] shrink-0 bg-[#0b0e16] border border-slate-800 rounded-xl p-2.5 overflow-hidden flex flex-col gap-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Fine-Tune Match
+          </span>
+          <div className="flex bg-slate-950 border border-slate-800 rounded p-0.5 text-[10px]">
+            <button
+              type="button"
+              onClick={() => setFineTuneMode('simple')}
+              className={`px-2 py-0.5 rounded ${
+                fineTuneMode === 'simple'
+                  ? 'bg-cyan-500/20 text-cyan-300'
+                  : 'text-slate-400'
+              }`}
+            >
+              Simple
+            </button>
+            <button
+              type="button"
+              onClick={() => setFineTuneMode('pro')}
+              className={`px-2 py-0.5 rounded ${
+                fineTuneMode === 'pro'
+                  ? 'bg-violet-500/20 text-violet-300'
+                  : 'text-slate-400'
+              }`}
+            >
+              Pro
+            </button>
+          </div>
         </div>
-        <EffectControls
-          spec={spec}
-          selectedLayerId={selectedLayerId}
-          onSelectLayer={onSelectLayer}
-          onUpdateSpec={onUpdateSpec}
-          getCurrentTime={() => syncTime}
-          compact
-        />
+        <div className="flex-1 min-h-0 overflow-hidden">
+          {fineTuneMode === 'simple' ? (
+            <SimpleControls
+              spec={spec}
+              selectedLayerId={selectedLayerId}
+              onSelectLayer={onSelectLayer}
+              onUpdateSpec={onUpdateSpec}
+              onSwitchToPro={() => setFineTuneMode('pro')}
+            />
+          ) : (
+            <EffectControls
+              spec={spec}
+              selectedLayerId={selectedLayerId}
+              onSelectLayer={onSelectLayer}
+              onUpdateSpec={onUpdateSpec}
+              getCurrentTime={() => syncTime}
+              compact
+            />
+          )}
+        </div>
       </aside>
     </div>
   );
