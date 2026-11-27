@@ -54,3 +54,12 @@ A pre-commit secret guard (`scripts/check-secrets.mjs`) blocks accidental commit
 ```powershell
 npm.cmd run push -- "Describe your update"
 ```
+
+You can also click **Push** inside the **AI Helper** panel (or ask `"push update to github"`) when running locally.
+
+## Deploy Live (Render / Railway / Docker)
+
+The repository includes `render.yaml`, `railway.toml`, and `Dockerfile` for full-stack deployment (serving the frontend + secure Express Gemini backend proxy):
+
+- **Render**: Create a **Blueprint** or **Web Service** connected to `https://github.com/KamalenduChanda/AE-Text-Animation`, set `GEMINI_API_KEY` (and optional `APP_ACCESS_TOKEN`) in Render Environment Variables, and deploy (`npm ci && npm run build`, `npm start`).
+- **Railway**: Connect the GitHub repo, set `GEMINI_API_KEY` and optional `APP_ACCESS_TOKEN`, and deploy automatically using `railway.toml`.

@@ -11,6 +11,8 @@ import {
   scaleAnimationTiming,
   updateLayerInSpec,
 } from '../engine/specMutations';
+import type { CustomFontRecord } from '../storage/fontStorage';
+import { FontImportControl } from './FontImportControl';
 
 interface SimpleControlsProps {
   spec: AnimationSpec;
@@ -19,6 +21,8 @@ interface SimpleControlsProps {
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   onSwitchToPro: () => void;
   onOpenPromptGen?: () => void;
+  customFonts?: CustomFontRecord[];
+  onFontImported?: (record: CustomFontRecord) => void;
 }
 
 const SIMPLE_FONTS = [
@@ -30,6 +34,14 @@ const SIMPLE_FONTS = [
   'Arial',
 ];
 
+const BG_SWATCHES = [
+  { color: '#090d16', label: 'Studio Dark' },
+  { color: '#000000', label: 'Pure Black' },
+  { color: '#ffffff', label: 'Pure White' },
+  { color: '#00ff00', label: 'Green Screen' },
+  { color: '#0047ff', label: 'Blue Screen' },
+];
+
 export const SimpleControls: React.FC<SimpleControlsProps> = ({
   spec,
   selectedLayerId,
@@ -37,6 +49,8 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
   onUpdateSpec,
   onSwitchToPro,
   onOpenPromptGen,
+  customFonts = [],
+  onFontImported,
 }) => {
   const textLayers = spec.layers.filter((l) => l.type === 'text');
   const activeTextLayer: AnimationLayer | undefined =
@@ -71,6 +85,32 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
     } else {
       onUpdateSpec(addEffectToLayer(spec, activeTextLayer.id, type), true);
     }
+  };
+
+  const allFontOptions = Array.from(
+    new Set([
+      ...customFonts.map((f) => f.fontFamily),
+      ...SIMPLE_FONTS,
+      ...(activeTextLayer?.textStyle?.fontFamily
+        ? [activeTextLayer.textStyle.fontFamily]
+        : []),
+    ])
+  );
+
+  const setSolidBackground = (hex: string) => {
+    onUpdateSpec(
+      {
+        ...spec,
+        composition: {
+          ...spec.composition,
+          backgroundColor: hex,
+          backgroundGradient: spec.composition.backgroundGradient
+            ? { ...spec.composition.backgroundGradient, enabled: false }
+            : undefined,
+        },
+      },
+      true
+    );
   };
 
   return (
@@ -175,12 +215,7 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
                 }
                 className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-100 outline-none"
               >
-                {!SIMPLE_FONTS.includes(activeTextLayer.textStyle.fontFamily) && (
-                  <option value={activeTextLayer.textStyle.fontFamily}>
-                    {activeTextLayer.textStyle.fontFamily}
-                  </option>
-                )}
-                {SIMPLE_FONTS.map((f) => (
+                {allFontOptions.map((f) => (
                   <option key={f} value={f}>
                     {f}
                   </option>
@@ -203,6 +238,16 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
               />
             </label>
           </div>
+
+          <FontImportControl
+            onFontImported={(rec) => {
+              onFontImported?.(rec);
+              updatePrimaryLayer((l) => ({
+                ...l,
+                textStyle: { ...l.textStyle!, fontFamily: rec.fontFamily },
+              }));
+            }}
+          />
 
           <label className="flex flex-col gap-1">
             <div className="flex justify-between text-[11px]">
@@ -397,32 +442,40 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
 
       {/* 4. Background & Quick Polish */}
       <section className="bg-[#0e131e] border border-slate-800/90 rounded-xl p-3 space-y-2.5">
-        <span className="text-xs font-semibold text-slate-200">
-          4. Background & Effects
-        </span>
-
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-slate-400">Background Color</span>
+          <span className="text-xs font-semibold text-slate-200">
+            4. Background & Effects
+          </span>
           <input
             type="color"
             value={spec.composition.backgroundColor}
-            onChange={(e) =>
-              onUpdateSpec({
-                ...spec,
-                composition: {
-                  ...spec.composition,
-                  backgroundColor: e.target.value,
-                  backgroundGradient: spec.composition.backgroundGradient?.enabled
-                    ? {
-                        ...spec.composition.backgroundGradient,
-                        startColor: e.target.value,
-                      }
-                    : spec.composition.backgroundGradient,
-                },
-              })
-            }
-            className="w-10 h-7 rounded bg-transparent border border-slate-700 cursor-pointer"
+            onChange={(e) => setSolidBackground(e.target.value)}
+            title="Custom background color"
+            className="w-8 h-6 rounded bg-transparent border border-slate-700 cursor-pointer"
           />
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {BG_SWATCHES.map((sw) => (
+            <button
+              key={sw.color}
+              type="button"
+              onClick={() => setSolidBackground(sw.color)}
+              title={`${sw.label} (${sw.color})`}
+              className={`flex items-center gap-1 px-2 py-1 rounded border text-[10px] ${
+                spec.composition.backgroundColor.toLowerCase() === sw.color &&
+                !spec.composition.backgroundGradient?.enabled
+                  ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                  : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-slate-600"
+                style={{ backgroundColor: sw.color }}
+              />
+              <span>{sw.label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 gap-2">

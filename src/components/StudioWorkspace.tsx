@@ -6,6 +6,7 @@ import { PreviewCanvas } from './PreviewCanvas';
 import { EffectControls } from './EffectControls';
 import { SimpleControls } from './SimpleControls';
 import { KeyframeTimeline } from './KeyframeTimeline';
+import type { CustomFontRecord } from '../storage/fontStorage';
 
 interface StudioWorkspaceProps {
   spec: AnimationSpec;
@@ -16,6 +17,8 @@ interface StudioWorkspaceProps {
   headerFpsRef: React.RefObject<HTMLSpanElement | null>;
   headerOffscreenRef: React.RefObject<HTMLSpanElement | null>;
   onOpenPromptGen: () => void;
+  customFonts: CustomFontRecord[];
+  onFontImported: (rec: CustomFontRecord) => void;
 }
 
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
@@ -27,6 +30,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   headerFpsRef,
   headerOffscreenRef,
   onOpenPromptGen,
+  customFonts,
+  onFontImported,
 }) => {
   const engineRef = useRef<PreviewEngine | null>(null);
   const timelinePlayheadRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +92,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 setTimelineExpanded(true);
               }}
               onOpenPromptGen={onOpenPromptGen}
+              customFonts={customFonts}
+              onFontImported={onFontImported}
             />
           ) : (
             <EffectControls
@@ -95,6 +102,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               onSelectLayer={onSelectLayer}
               onUpdateSpec={onUpdateSpec}
               getCurrentTime={getCurrentTime}
+              customFonts={customFonts}
+              onFontImported={onFontImported}
             />
           )}
         </div>

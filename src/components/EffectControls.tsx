@@ -34,6 +34,8 @@ import {
 } from '../engine/specMutations';
 import { evaluateLayerAtTime } from '../engine/evaluator';
 import { cloneSpec } from '../engine/presets';
+import type { CustomFontRecord } from '../storage/fontStorage';
+import { FontImportControl } from './FontImportControl';
 
 interface EffectControlsProps {
   spec: AnimationSpec;
@@ -42,6 +44,8 @@ interface EffectControlsProps {
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   getCurrentTime: () => number;
   compact?: boolean;
+  customFonts?: CustomFontRecord[];
+  onFontImported?: (record: CustomFontRecord) => void;
 }
 
 const FONT_OPTIONS = [
@@ -75,7 +79,12 @@ export const EffectControls: React.FC<EffectControlsProps> = ({
   onUpdateSpec,
   getCurrentTime,
   compact = false,
+  customFonts = [],
+  onFontImported,
 }) => {
+  const allFontOptions = Array.from(
+    new Set([...customFonts.map((f) => f.fontFamily), ...FONT_OPTIONS])
+  );
   const selectedLayer =
     spec.layers.find((l) => l.id === selectedLayerId) ?? spec.layers[0] ?? null;
 
@@ -537,12 +546,12 @@ export const EffectControls: React.FC<EffectControlsProps> = ({
                     }
                     className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-100 outline-none"
                   >
-                    {!FONT_OPTIONS.includes(selectedLayer.textStyle.fontFamily) && (
+                    {!allFontOptions.includes(selectedLayer.textStyle.fontFamily) && (
                       <option value={selectedLayer.textStyle.fontFamily}>
                         {selectedLayer.textStyle.fontFamily}
                       </option>
                     )}
-                    {FONT_OPTIONS.map((f) => (
+                    {allFontOptions.map((f) => (
                       <option key={f} value={f}>
                         {f}
                       </option>
@@ -675,6 +684,16 @@ export const EffectControls: React.FC<EffectControlsProps> = ({
                   </div>
                 </label>
               </div>
+
+              <FontImportControl
+                onFontImported={(rec) => {
+                  onFontImported?.(rec);
+                  handleUpdateLayer((l) => ({
+                    ...l,
+                    textStyle: { ...l.textStyle!, fontFamily: rec.fontFamily },
+                  }));
+                }}
+              />
             </section>
           )}
 

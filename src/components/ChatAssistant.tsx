@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import type {
@@ -17,7 +18,11 @@ import type {
   ChatMessage,
   ProjectState,
 } from '../types/animation';
-import { sendAssistantChat } from '../services/geminiClient';
+import {
+  getGitSyncStatus,
+  pushGitUpdate,
+  sendAssistantChat,
+} from '../services/geminiClient';
 import { isMajorSpecChange } from '../engine/specMutations';
 
 interface ChatAssistantProps {
@@ -63,8 +68,45 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
 }) => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [pushingGit, setPushingGit] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const handleGitPushAction = async (commitNote?: string) => {
+    if (pushingGit) return;
+    setError(null);
+    setPushingGit(true);
+    try {
+      const status = await getGitSyncStatus();
+      if (!status.available) {
+        onAppendChatMessage({
+          id: uid('msg-a'),
+          role: 'assistant',
+          content:
+            status.reason ||
+            'GitHub sync from AI Helper is available when running inside your local workspace.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const res = await pushGitUpdate(
+        commitNote || `Update from AI Helper (${project.name})`
+      );
+      onAppendChatMessage({
+        id: uid('msg-a'),
+        role: 'assistant',
+        content: res.committed
+          ? `Pushed update to GitHub (\`${res.branch}\`, commit \`${res.commitHash}\`): "${res.message}".`
+          : `Workspace is already up to date with GitHub (\`${res.branch}\`, \`${res.commitHash}\`).`,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'GitHub push failed.');
+    } finally {
+      setPushingGit(false);
+    }
+  };
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -91,6 +133,17 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
       timestamp: new Date().toISOString(),
     };
     onAppendChatMessage(userMsg);
+
+    // Handle direct "push update to github" instructions from AI Helper
+    const lower = text.toLowerCase();
+    if (
+      /\b(push|sync)\b/.test(lower) &&
+      /\b(github|repo|update|changes|code|commit)\b/.test(lower)
+    ) {
+      await handleGitPushAction(text);
+      return;
+    }
+
     setSending(true);
 
     try {
@@ -169,6 +222,20 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void handleGitPushAction()}
+            disabled={pushingGit}
+            title="Commit & push latest updates to GitHub"
+            className="flex items-center gap-1 px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 text-[11px] font-medium disabled:opacity-40"
+          >
+            {pushingGit ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <UploadCloud className="w-3 h-3" />
+            )}
+            <span>Push</span>
+          </button>
           <button
             type="button"
             onClick={onUndo}

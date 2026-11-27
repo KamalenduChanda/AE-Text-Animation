@@ -35,6 +35,7 @@ import {
 } from '../services/geminiClient';
 import { reconstructSpecFromAnalysis } from '../engine/reconstructor';
 import { ComparisonView } from './ComparisonView';
+import type { CustomFontRecord } from '../storage/fontStorage';
 
 export interface RecreateSessionState {
   file: File | null;
@@ -57,6 +58,8 @@ interface RecreateWorkspaceProps {
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   previewSettings: PreviewSettings;
   onOpenStudio: () => void;
+  customFonts?: CustomFontRecord[];
+  onFontImported?: (rec: CustomFontRecord) => void;
 }
 
 type SubTab = 'upload' | 'inspector' | 'compare';
@@ -73,6 +76,8 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
   onUpdateSpec,
   previewSettings,
   onOpenStudio,
+  customFonts = [],
+  onFontImported,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -921,6 +926,8 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
           onSelectLayer={onSelectLayer}
           onUpdateSpec={onUpdateSpec}
           previewSettings={previewSettings}
+          customFonts={customFonts}
+          onFontImported={onFontImported}
         />
       )}
     </div>

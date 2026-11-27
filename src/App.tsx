@@ -35,6 +35,10 @@ import {
   saveLibraryEntry,
 } from './storage/libraryDb';
 import { getGeminiServerStatus } from './services/geminiClient';
+import {
+  restoreSavedCustomFonts,
+  type CustomFontRecord,
+} from './storage/fontStorage';
 import { HeaderBar, type WorkspaceTab } from './components/HeaderBar';
 import { StudioWorkspace } from './components/StudioWorkspace';
 import {
@@ -79,6 +83,7 @@ export const App: React.FC = () => {
   });
 
   const [libraryEntries, setLibraryEntries] = useState<LibraryEntry[]>([]);
+  const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>([]);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [promptGenOpen, setPromptGenOpen] = useState(false);
   const [saveLibOpen, setSaveLibOpen] = useState(false);
@@ -106,6 +111,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void listLibraryEntries().then(setLibraryEntries);
+    void restoreSavedCustomFonts().then(setCustomFonts);
     void getGeminiServerStatus()
       .then((res) => {
         setServerKeyConfigured(res.serverKeyConfigured);
@@ -116,6 +122,17 @@ export const App: React.FC = () => {
         setAccessTokenRequired(false);
       });
   }, []);
+
+  const handleFontImported = useCallback(
+    (rec: CustomFontRecord) => {
+      setCustomFonts((prev) => [
+        rec,
+        ...prev.filter((f) => f.fontFamily.toLowerCase() !== rec.fontFamily.toLowerCase()),
+      ]);
+      showToast(`Imported font "${rec.fontFamily}"`);
+    },
+    [showToast]
+  );
 
   const updateSpec = useCallback(
     (nextSpec: AnimationSpec, recordHistory = true) => {
@@ -325,6 +342,8 @@ export const App: React.FC = () => {
               headerFpsRef={headerFpsRef}
               headerOffscreenRef={headerOffscreenRef}
               onOpenPromptGen={() => setPromptGenOpen(true)}
+              customFonts={customFonts}
+              onFontImported={handleFontImported}
             />
           )}
 
@@ -345,6 +364,8 @@ export const App: React.FC = () => {
               onUpdateSpec={updateSpec}
               previewSettings={previewSettings}
               onOpenStudio={() => setActiveTab('studio')}
+              customFonts={customFonts}
+              onFontImported={handleFontImported}
             />
           )}
 

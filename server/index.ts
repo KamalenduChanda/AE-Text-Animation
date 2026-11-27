@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import { createGeminiRouter } from './geminiRoutes.js';
+import { createGitSyncRouter } from './gitRoutes.js';
 import {
   createRateLimiter,
   securityHeadersMiddleware,
@@ -18,6 +19,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(securityHeadersMiddleware);
 app.use('/api', strictCorsMiddleware);
@@ -68,6 +70,7 @@ app.get('/api/docs', (_req, res) => {
 const geminiRouter = createGeminiRouter();
 app.use('/api/gemini', geminiRouter);
 app.use('/api/v1/gemini', geminiRouter);
+app.use('/api/system', createGitSyncRouter());
 
 // Serve built frontend in production when dist exists
 const distDir = path.resolve(__dirname, '../dist');

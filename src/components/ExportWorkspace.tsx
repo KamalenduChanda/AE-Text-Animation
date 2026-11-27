@@ -11,6 +11,8 @@ import {
   Download,
   FileCode2,
   FileJson,
+  Film,
+  Loader2,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -24,13 +26,26 @@ import {
   importProjectBackupJson,
 } from '../export/backupExporter';
 import { validateExport } from '../export/validator';
+import {
+  exportSpecToStockVideo,
+  type StockVideoExportResult,
+  type VideoBackgroundMode,
+  type VideoFormatChoice,
+} from '../export/videoExporter';
 
 interface ExportWorkspaceProps {
   project: ProjectState;
   onImportProjectBackup: (imported: ProjectState) => void;
 }
 
-type ExportSubTab = 'jsx' | 'expressions' | 'guide' | 'backup';
+type ExportSubTab = 'jsx' | 'video' | 'expressions' | 'guide' | 'backup';
+
+const STOCK_BG_SWATCHES = [
+  { color: '#000000', label: 'Black' },
+  { color: '#ffffff', label: 'White' },
+  { color: '#00ff00', label: 'Green Screen' },
+  { color: '#0047ff', label: 'Blue Screen' },
+];
 
 function downloadTextFile(filename: string, content: string, mime: string): void {
   const blob = new Blob([content], { type: mime });
@@ -54,6 +69,25 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
   const [showValidationDetails, setShowValidationDetails] = useState(false);
   const [showRawJsx, setShowRawJsx] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Stock Video Export state
+  const [videoBgMode, setVideoBgMode] =
+    useState<VideoBackgroundMode>('composition');
+  const [videoCustomBg, setVideoCustomBg] = useState('#00ff00');
+  const [videoResolution, setVideoResolution] = useState<
+    'comp' | '1080p' | '720p' | 'vertical' | 'square'
+  >('comp');
+  const [videoFps, setVideoFps] = useState<30 | 60>(60);
+  const [videoFormat, setVideoFormat] = useState<VideoFormatChoice>('webm');
+  const [videoExporting, setVideoExporting] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoStatusLabel, setVideoStatusLabel] = useState('');
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoResult, setVideoResult] = useState<{
+    url: string;
+    meta: StockVideoExportResult;
+  } | null>(null);
+  const abortCtrlRef = useRef<AbortController | null>(null);
 
   // Always generated fresh from latest live canonical AnimationSpec
   const jsxCode = useMemo(() => generateJSX(project.spec), [project.spec]);
@@ -97,6 +131,66 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
 
   const safeFileBase =
     project.spec.composition.name.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'MotionCraft';
+
+  const resolveVideoDims = (): { width: number; height: number } => {
+    switch (videoResolution) {
+      case '1080p':
+        return { width: 1920, height: 1080 };
+      case '720p':
+        return { width: 1280, height: 720 };
+      case 'vertical':
+        return { width: 1080, height: 1920 };
+      case 'square':
+        return { width: 1080, height: 1080 };
+      case 'comp':
+      default:
+        return {
+          width: project.spec.composition.width,
+          height: project.spec.composition.height,
+        };
+    }
+  };
+
+  const handleRenderStockVideo = async () => {
+    setVideoError(null);
+    setVideoExporting(true);
+    setVideoProgress(0);
+    setVideoStatusLabel('Preparing export canvas...');
+
+    if (videoResult?.url) {
+      URL.revokeObjectURL(videoResult.url);
+      setVideoResult(null);
+    }
+
+    const ctrl = new AbortController();
+    abortCtrlRef.current = ctrl;
+    const { width, height } = resolveVideoDims();
+
+    try {
+      const res = await exportSpecToStockVideo(project.spec, {
+        width,
+        height,
+        fps: videoFps,
+        format: videoFormat,
+        backgroundMode: videoBgMode,
+        customBackgroundColor: videoCustomBg,
+        signal: ctrl.signal,
+        onProgress: (pct, label) => {
+          setVideoProgress(pct);
+          setVideoStatusLabel(label);
+        },
+      });
+      const url = URL.createObjectURL(res.blob);
+      setVideoResult({ url, meta: res });
+    } catch (err) {
+      setVideoError(
+        err instanceof Error ? err.message : 'Stock video export failed.'
+      );
+    } finally {
+      setVideoExporting(false);
+      abortCtrlRef.current = null;
+    }
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 overflow-hidden">
@@ -192,6 +286,18 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
           >
             <FileCode2 className="w-3.5 h-3.5" />
             <span>After Effects JSX</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('video')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium ${
+              subTab === 'video'
+                ? 'bg-cyan-500/20 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Film className="w-3.5 h-3.5" />
+            <span>Stock Video</span>
           </button>
           <button
             type="button"
@@ -320,6 +426,258 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                 {jsxCode}
               </pre>
             )}
+          </div>
+        )}
+
+        {subTab === 'video' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pb-4">
+            <div className="lg:col-span-5 bg-[#0b0f18] border border-slate-800 rounded-xl p-4 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Download as Stock Video
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Renders your animation directly from the canonical Canvas engine with custom solid, chroma-key green, or transparent alpha background.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-[11px] font-medium text-slate-300">
+                  Video Background
+                </span>
+                <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setVideoBgMode('composition')}
+                    className={`py-1.5 rounded font-medium ${
+                      videoBgMode === 'composition'
+                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Comp BG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVideoBgMode('solid')}
+                    className={`py-1.5 rounded font-medium ${
+                      videoBgMode === 'solid'
+                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Solid / Chroma
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVideoBgMode('transparent')}
+                    className={`py-1.5 rounded font-medium ${
+                      videoBgMode === 'transparent'
+                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Transparent
+                  </button>
+                </div>
+
+                {videoBgMode === 'solid' && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                    {STOCK_BG_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.color}
+                        type="button"
+                        onClick={() => setVideoCustomBg(sw.color)}
+                        className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] ${
+                          videoCustomBg.toLowerCase() === sw.color
+                            ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                            : 'border-slate-800 bg-slate-950 text-slate-300'
+                        }`}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-slate-600"
+                          style={{ backgroundColor: sw.color }}
+                        />
+                        <span>{sw.label}</span>
+                      </button>
+                    ))}
+                    <input
+                      type="color"
+                      value={videoCustomBg}
+                      onChange={(e) => setVideoCustomBg(e.target.value)}
+                      title="Pick custom background color"
+                      className="w-7 h-7 rounded bg-transparent border border-slate-700 cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                {videoBgMode === 'transparent' && (
+                  <p className="text-[11px] text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/25 rounded-lg p-2">
+                    Transparent exports use WebM (VP9/VP8 alpha) so you can overlay the text directly over any footage.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="text-[10px] text-slate-400">Resolution</span>
+                  <select
+                    value={videoResolution}
+                    onChange={(e) =>
+                      setVideoResolution(
+                        e.target.value as
+                          | 'comp'
+                          | '1080p'
+                          | '720p'
+                          | 'vertical'
+                          | 'square'
+                      )
+                    }
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="comp">
+                      Composition Native ({project.spec.composition.width}×
+                      {project.spec.composition.height})
+                    </option>
+                    <option value="1080p">1920×1080 (Full HD 16:9)</option>
+                    <option value="720p">1280×720 (HD 16:9)</option>
+                    <option value="vertical">1080×1920 (Reels / Shorts)</option>
+                    <option value="square">1080×1080 (Square)</option>
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-slate-400">Frame Rate</span>
+                  <select
+                    value={videoFps}
+                    onChange={(e) =>
+                      setVideoFps(Number(e.target.value) === 30 ? 30 : 60)
+                    }
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    <option value={60}>60 FPS</option>
+                    <option value={30}>30 FPS</option>
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-slate-400">Format</span>
+                  <select
+                    value={videoFormat}
+                    onChange={(e) =>
+                      setVideoFormat(e.target.value as VideoFormatChoice)
+                    }
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="webm">WebM (Best + Alpha)</option>
+                    <option value="mp4">MP4 (If Browser Supports)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={videoExporting}
+                  onClick={() => void handleRenderStockVideo()}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:opacity-95 text-slate-950 font-semibold text-xs disabled:opacity-40"
+                >
+                  {videoExporting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Film className="w-4 h-4" />
+                  )}
+                  <span>
+                    {videoExporting ? 'Rendering Video...' : 'Render Stock Video'}
+                  </span>
+                </button>
+                {videoExporting && (
+                  <button
+                    type="button"
+                    onClick={() => abortCtrlRef.current?.abort()}
+                    className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+
+              {(videoExporting || videoProgress > 0) && (
+                <div className="bg-slate-950 border border-slate-800 rounded-lg p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-300 truncate">{videoStatusLabel}</span>
+                    <span className="font-mono text-cyan-400">{videoProgress}%</span>
+                  </div>
+                  <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${videoProgress}%` }}
+                      className="h-full bg-cyan-400 transition-all duration-150"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {videoError && (
+                <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {videoError}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-7 bg-[#0b0f18] border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Rendered Video Preview & Download
+                </h4>
+                {videoResult && (
+                  <a
+                    href={videoResult.url}
+                    download={`${safeFileBase}.${videoResult.meta.extension}`}
+                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      Download .{videoResult.meta.extension} (
+                      {(videoResult.meta.blob.size / (1024 * 1024)).toFixed(2)} MB)
+                    </span>
+                  </a>
+                )}
+              </div>
+
+              {!videoResult ? (
+                <div className="flex-1 min-h-[260px] border border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center text-center p-6 text-xs text-slate-400">
+                  <Film className="w-10 h-10 text-slate-600 mb-2" />
+                  <p>
+                    Click <strong>Render Stock Video</strong> on the left to generate a downloadable video clip with your selected background color or transparency.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div
+                    className="rounded-lg overflow-hidden border border-slate-800 aspect-video bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px]"
+                  >
+                    <video
+                      src={videoResult.url}
+                      controls
+                      loop
+                      autoPlay
+                      muted
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-400 flex items-center justify-between flex-wrap gap-2">
+                    <span className="font-mono">
+                      {videoResult.meta.width}×{videoResult.meta.height} @{' '}
+                      {videoResult.meta.fps}fps • {videoResult.meta.duration}s •{' '}
+                      {videoResult.meta.hasAlpha ? 'Transparent Alpha' : 'Opaque'}
+                    </span>
+                    {videoResult.meta.note && (
+                      <span className="text-amber-300">{videoResult.meta.note}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

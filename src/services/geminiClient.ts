@@ -328,3 +328,43 @@ export async function sendAssistantChat(payload: {
     updatedSpec: normalizedSpec,
   };
 }
+
+export interface GitStatusResponse {
+  available: boolean;
+  branch?: string;
+  remoteUrl?: string;
+  hasChanges?: boolean;
+  changedFiles?: string[];
+  reason?: string;
+}
+
+export async function getGitSyncStatus(): Promise<GitStatusResponse> {
+  const res = await fetch('/api/system/git-status', {
+    headers: buildHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    return { available: false, reason: data.error || 'Could not inspect git status.' };
+  }
+  return data as GitStatusResponse;
+}
+
+export async function pushGitUpdate(message?: string): Promise<{
+  ok: boolean;
+  branch: string;
+  commitHash: string;
+  committed: boolean;
+  message: string;
+  output: string;
+}> {
+  const res = await fetch('/api/system/git-push', {
+    method: 'POST',
+    headers: buildHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ message }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Git push failed.');
+  }
+  return data;
+}

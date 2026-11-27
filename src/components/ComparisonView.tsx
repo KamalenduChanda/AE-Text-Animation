@@ -25,6 +25,7 @@ import { analyzeDifferencesWithGemini } from '../services/geminiClient';
 import { applyDifferenceRecommendations } from '../engine/specMutations';
 import { EffectControls } from './EffectControls';
 import { SimpleControls } from './SimpleControls';
+import type { CustomFontRecord } from '../storage/fontStorage';
 
 interface ComparisonViewProps {
   videoUrl: string | null;
@@ -34,6 +35,8 @@ interface ComparisonViewProps {
   onSelectLayer: (id: string) => void;
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   previewSettings: PreviewSettings;
+  customFonts?: CustomFontRecord[];
+  onFontImported?: (rec: CustomFontRecord) => void;
 }
 
 type CompareMode = 'side-by-side' | 'overlay' | 'opacity-slider';
@@ -46,6 +49,8 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
   onSelectLayer,
   onUpdateSpec,
   previewSettings,
+  customFonts = [],
+  onFontImported,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const recreatedCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -601,6 +606,8 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
               onSelectLayer={onSelectLayer}
               onUpdateSpec={onUpdateSpec}
               onSwitchToPro={() => setFineTuneMode('pro')}
+              customFonts={customFonts}
+              onFontImported={onFontImported}
             />
           ) : (
             <EffectControls
@@ -610,6 +617,8 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
               onUpdateSpec={onUpdateSpec}
               getCurrentTime={() => syncTime}
               compact
+              customFonts={customFonts}
+              onFontImported={onFontImported}
             />
           )}
         </div>
