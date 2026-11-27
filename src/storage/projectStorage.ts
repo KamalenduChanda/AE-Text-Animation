@@ -63,17 +63,38 @@ export function savePreviewSettings(settings: PreviewSettings): void {
   }
 }
 
+export function normalizeStoredGeminiModel(model?: string): string {
+  const m = (model || '').trim();
+  if (
+    !m ||
+    m === 'gemini-2.5-flash' ||
+    m === 'gemini-2.0-flash' ||
+    m === 'gemini-1.5-flash'
+  ) {
+    return 'gemini-3.8-flash';
+  }
+  if (m === 'gemini-2.5-pro' || m === 'gemini-1.5-pro') {
+    return 'gemini-3.1-pro-preview';
+  }
+  return m;
+}
+
 export function loadGeminiSettings(): GeminiClientSettings {
   const defaults: GeminiClientSettings = {
     apiKey: '',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     appAccessToken: '',
   };
   if (typeof localStorage === 'undefined') return defaults;
   try {
     const raw = localStorage.getItem(GEMINI_SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...(JSON.parse(raw) as Partial<GeminiClientSettings>) };
+    const parsed = JSON.parse(raw) as Partial<GeminiClientSettings>;
+    return {
+      ...defaults,
+      ...parsed,
+      model: normalizeStoredGeminiModel(parsed.model),
+    };
   } catch {
     return defaults;
   }

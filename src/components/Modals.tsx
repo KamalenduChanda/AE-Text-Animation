@@ -275,7 +275,7 @@ export const ApiSettingsModal: React.FC<{
   onSave,
 }) => {
   const [apiKey, setApiKey] = useState(settings.apiKey);
-  const [model, setModel] = useState(settings.model || 'gemini-2.5-flash');
+  const [model, setModel] = useState(settings.model || 'gemini-3.8-flash');
   const [appAccessToken, setAppAccessToken] = useState(
     settings.appAccessToken || ''
   );
@@ -283,7 +283,7 @@ export const ApiSettingsModal: React.FC<{
   React.useEffect(() => {
     if (open) {
       setApiKey(settings.apiKey);
-      setModel(settings.model || 'gemini-2.5-flash');
+      setModel(settings.model || 'gemini-3.8-flash');
       setAppAccessToken(settings.appAccessToken || '');
     }
   }, [open, settings]);
@@ -314,7 +314,7 @@ export const ApiSettingsModal: React.FC<{
             e.preventDefault();
             onSave({
               apiKey: apiKey.trim(),
-              model: model.trim() || 'gemini-2.5-flash',
+              model: model.trim() || 'gemini-3.8-flash',
               appAccessToken: appAccessToken.trim(),
             });
             onClose();
@@ -364,9 +364,10 @@ export const ApiSettingsModal: React.FC<{
               onChange={(e) => setModel(e.target.value)}
               className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 outline-none"
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (Higher reasoning)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended)</option>
               <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Higher reasoning)</option>
+              <option value="gemini-flash-latest">gemini-flash-latest</option>
             </select>
           </label>
 

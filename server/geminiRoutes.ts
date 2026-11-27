@@ -46,6 +46,50 @@ const upload = multer({
   },
 });
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+
+function normalizeGeminiModel(raw?: string): string {
+  const m = (raw || '').trim();
+  if (
+    !m ||
+    m === 'gemini-2.5-flash' ||
+    m === 'gemini-2.0-flash' ||
+    m === 'gemini-1.5-flash'
+  ) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  if (m === 'gemini-2.5-pro' || m === 'gemini-1.5-pro') {
+    return 'gemini-3.1-pro-preview';
+  }
+  return m;
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  model: string,
+  contents: Parameters<GoogleGenAI['models']['generateContent']>[0]['contents'],
+  config: Parameters<GoogleGenAI['models']['generateContent']>[0]['config']
+) {
+  try {
+    return await ai.models.generateContent({ model, contents, config });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      model !== DEFAULT_GEMINI_MODEL &&
+      (msg.includes('NOT_FOUND') ||
+        msg.includes('404') ||
+        msg.includes('no longer available'))
+    ) {
+      return await ai.models.generateContent({
+        model: DEFAULT_GEMINI_MODEL,
+        contents,
+        config,
+      });
+    }
+    throw err;
+  }
+}
+
 function resolveClient(req: Request): {
   ai: GoogleGenAI;
   model: string;
@@ -61,10 +105,9 @@ function resolveClient(req: Request): {
       { statusCode: 400 }
     );
   }
-  const model =
-    req.header('x-gemini-model')?.trim() ||
-    process.env.GEMINI_MODEL?.trim() ||
-    'gemini-2.5-flash';
+  const model = normalizeGeminiModel(
+    req.header('x-gemini-model') || process.env.GEMINI_MODEL
+  );
 
   return {
     ai: new GoogleGenAI({ apiKey }),
@@ -132,7 +175,7 @@ export function createGeminiRouter(): express.Router {
     res.json({
       serverKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       accessTokenRequired: Boolean(process.env.APP_ACCESS_TOKEN?.trim()),
-      defaultModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+      defaultModel: normalizeGeminiModel(process.env.GEMINI_MODEL),
     });
   });
 
@@ -308,15 +351,16 @@ export function createGeminiRouter(): express.Router {
 
       contents.push(VIDEO_ANALYSIS_PROMPT);
 
-      const response = await ai.models.generateContent({
+      const response = await generateWithFallback(
+        ai,
         model,
         contents,
-        config: {
+        {
           responseMimeType: 'application/json',
           responseSchema: VIDEO_ANALYSIS_SCHEMA,
           temperature: 0.2,
-        },
-      });
+        }
+      );
 
       const analysis = parseJsonSafe<Record<string, unknown>>(response.text);
 
@@ -393,15 +437,16 @@ export function createGeminiRouter(): express.Router {
 Provide an overallMatchScore (0-100), summary, and concrete differences with specPatch updates referencing valid layerId(s) from the current AnimationSpec.`
       );
 
-      const response = await ai.models.generateContent({
+      const response = await generateWithFallback(
+        ai,
         model,
         contents,
-        config: {
+        {
           responseMimeType: 'application/json',
           responseSchema: DIFFERENCE_ANALYSIS_SCHEMA,
           temperature: 0.2,
-        },
-      });
+        }
+      );
 
       const result = parseJsonSafe<Record<string, unknown>>(response.text);
       res.json(result);
@@ -477,14 +522,15 @@ Respond ONLY with valid JSON conforming strictly to this TypeScript structure:
 }
 Units: opacity 0..100, scale 0..500, blur 0..50 px, tracking -200..400, position in comp pixels (center is width/2, height/2).`;
 
-      const response = await ai.models.generateContent({
+      const response = await generateWithFallback(
+        ai,
         model,
-        contents: [systemPrompt, `User creative prompt: ${prompt.trim()}`],
-        config: {
+        [systemPrompt, `User creative prompt: ${prompt.trim()}`],
+        {
           responseMimeType: 'application/json',
           temperature: 0.4,
-        },
-      });
+        }
+      );
 
       const spec = parseJsonSafe<Record<string, unknown>>(response.text);
       res.json({ spec });
@@ -549,19 +595,20 @@ Respond ONLY with valid JSON:
         .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
         .join('\n');
 
-      const response = await ai.models.generateContent({
+      const response = await generateWithFallback(
+        ai,
         model,
-        contents: [
+        [
           systemInstruction,
           `PROJECT CONTEXT:\n${JSON.stringify(projectContext)}`,
           historyText ? `RECENT CHAT HISTORY:\n${historyText}` : '',
           `USER MESSAGE: ${message.trim()}`,
         ].filter(Boolean),
-        config: {
+        {
           responseMimeType: 'application/json',
           temperature: 0.3,
-        },
-      });
+        }
+      );
 
       const parsed = parseJsonSafe<Record<string, unknown>>(response.text);
       res.json(parsed);
