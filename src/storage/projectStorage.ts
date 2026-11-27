@@ -9,6 +9,7 @@ export interface GeminiClientSettings {
   apiKey: string;
   model: string;
   appAccessToken?: string;
+  backendUrl?: string;
 }
 
 export function loadActiveProject(): ProjectState | null {
@@ -85,6 +86,7 @@ export function loadGeminiSettings(): GeminiClientSettings {
     apiKey: '',
     model: 'gemini-3-flash-preview',
     appAccessToken: '',
+    backendUrl: '',
   };
   if (typeof localStorage === 'undefined') return defaults;
   try {

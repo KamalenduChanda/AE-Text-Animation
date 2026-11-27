@@ -264,6 +264,7 @@ export const ApiSettingsModal: React.FC<{
   settings: GeminiClientSettings;
   serverKeyConfigured: boolean;
   accessTokenRequired: boolean;
+  backendAvailable: boolean;
   onClose: () => void;
   onSave: (next: GeminiClientSettings) => void;
 }> = ({
@@ -271,6 +272,7 @@ export const ApiSettingsModal: React.FC<{
   settings,
   serverKeyConfigured,
   accessTokenRequired,
+  backendAvailable,
   onClose,
   onSave,
 }) => {
@@ -279,12 +281,14 @@ export const ApiSettingsModal: React.FC<{
   const [appAccessToken, setAppAccessToken] = useState(
     settings.appAccessToken || ''
   );
+  const [backendUrl, setBackendUrl] = useState(settings.backendUrl || '');
 
   React.useEffect(() => {
     if (open) {
       setApiKey(settings.apiKey);
       setModel(settings.model || 'gemini-3-flash-preview');
       setAppAccessToken(settings.appAccessToken || '');
+      setBackendUrl(settings.backendUrl || '');
     }
   }, [open, settings]);
 
@@ -316,6 +320,7 @@ export const ApiSettingsModal: React.FC<{
               apiKey: apiKey.trim(),
               model: model.trim() || 'gemini-3-flash-preview',
               appAccessToken: appAccessToken.trim(),
+              backendUrl: backendUrl.trim(),
             });
             onClose();
           }}
@@ -325,12 +330,16 @@ export const ApiSettingsModal: React.FC<{
             className={`p-2.5 rounded-lg border text-[11px] ${
               serverKeyConfigured
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-slate-900 border-slate-800 text-slate-300'
+                : !backendAvailable
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                  : 'bg-slate-900 border-slate-800 text-slate-300'
             }`}
           >
             {serverKeyConfigured
               ? 'Server GEMINI_API_KEY is secured in server .env (never exposed to browser or GitHub).'
-              : 'No server GEMINI_API_KEY in .env. Paste your Gemini API key below (kept in local browser settings only, never exported in JSON backups or Git).'}
+              : !backendAvailable
+                ? 'Static hosting mode detected (e.g. GitHub Pages): Studio, Stock Video Export, Font Import, Library & AE Exports work offline. Enter a Backend API URL below to connect your secured Render/Railway server for AI features.'
+                : 'No server GEMINI_API_KEY in .env. Paste your Gemini API key below (kept in local browser settings only, never exported in JSON backups or Git).'}
           </div>
 
           <label className="flex flex-col gap-1">
@@ -353,6 +362,18 @@ export const ApiSettingsModal: React.FC<{
               value={appAccessToken}
               onChange={(e) => setAppAccessToken(e.target.value)}
               placeholder="Matches server APP_ACCESS_TOKEN if configured"
+              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-500"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-400">
+              Backend API URL (Optional — for GitHub Pages connecting to Render/Railway)
+            </span>
+            <input
+              value={backendUrl}
+              onChange={(e) => setBackendUrl(e.target.value)}
+              placeholder="Leave blank on localhost or full-stack host"
               className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-500"
             />
           </label>

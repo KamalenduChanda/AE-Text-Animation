@@ -15,3 +15,5 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3-flash-preview
+      - key: ALLOWED_ORIGINS
+        value: https://kamalenduchanda.github.io

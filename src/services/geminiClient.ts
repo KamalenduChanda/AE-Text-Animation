@@ -28,16 +28,47 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   return headers;
 }
 
+function getApiBaseUrl(): string {
+  const raw = loadGeminiSettings().backendUrl?.trim() || '';
+  return raw.replace(/\/+$/, '');
+}
+
+function apiUrl(path: string): string {
+  return `${getApiBaseUrl()}${path}`;
+}
+
 export async function getGeminiServerStatus(): Promise<{
   serverKeyConfigured: boolean;
   accessTokenRequired: boolean;
+  backendAvailable: boolean;
   defaultModel: string;
 }> {
-  const res = await fetch('/api/gemini/status');
-  if (!res.ok) {
-    throw new Error('Could not reach backend server.');
+  try {
+    const res = await fetch(apiUrl('/api/gemini/status'));
+    const ctype = res.headers.get('content-type') || '';
+    if (!res.ok || !ctype.includes('application/json')) {
+      return {
+        serverKeyConfigured: false,
+        accessTokenRequired: false,
+        backendAvailable: false,
+        defaultModel: 'gemini-3-flash-preview',
+      };
+    }
+    const data = await res.json();
+    return {
+      serverKeyConfigured: Boolean(data.serverKeyConfigured),
+      accessTokenRequired: Boolean(data.accessTokenRequired),
+      backendAvailable: true,
+      defaultModel: String(data.defaultModel || 'gemini-3-flash-preview'),
+    };
+  } catch {
+    return {
+      serverKeyConfigured: false,
+      accessTokenRequired: false,
+      backendAvailable: false,
+      defaultModel: 'gemini-3-flash-preview',
+    };
   }
-  return res.json();
 }
 
 export interface UploadedGeminiFile {
@@ -54,7 +85,7 @@ export function uploadVideoViaGeminiFilesApi(
 ): Promise<UploadedGeminiFile> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/gemini/files/upload');
+    xhr.open('POST', apiUrl('/api/gemini/files/upload'));
 
     const headers = buildHeaders();
     for (const [k, v] of Object.entries(headers)) {
@@ -96,7 +127,7 @@ export async function pollGeminiFileUntilActive(
 ): Promise<{ name: string; uri: string; mimeType: string; state: string }> {
   for (let attempt = 0; attempt < 45; attempt++) {
     const res = await fetch(
-      `/api/gemini/files/status?name=${encodeURIComponent(fileName)}`,
+      apiUrl(`/api/gemini/files/status?name=${encodeURIComponent(fileName)}`),
       { headers: buildHeaders() }
     );
     const data = await res.json();
@@ -116,7 +147,7 @@ export async function pollGeminiFileUntilActive(
 export async function deleteGeminiRemoteFile(fileName: string): Promise<void> {
   if (!fileName) return;
   try {
-    await fetch(`/api/gemini/files?name=${encodeURIComponent(fileName)}`, {
+    await fetch(apiUrl(`/api/gemini/files?name=${encodeURIComponent(fileName)}`), {
       method: 'DELETE',
       headers: buildHeaders(),
     });
@@ -140,7 +171,7 @@ export async function analyzeVideoWithGemini(payload: {
     analysisDetail: string;
   };
 }): Promise<{ analysis: VideoAnalysisResult; remoteFileCleanedUp: boolean }> {
-  const res = await fetch('/api/gemini/analyze-video', {
+  const res = await fetch(apiUrl('/api/gemini/analyze-video'), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -161,7 +192,7 @@ export async function analyzeDifferencesWithGemini(payload: {
   }>;
   referenceAnalysis?: VideoAnalysisResult;
 }): Promise<DifferenceAnalysisResult> {
-  const res = await fetch('/api/gemini/analyze-differences', {
+  const res = await fetch(apiUrl('/api/gemini/analyze-differences'), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -248,7 +279,7 @@ export async function generateSpecFromPrompt(
   prompt: string,
   composition: { width: number; height: number; fps: number; duration: number }
 ): Promise<AnimationSpec> {
-  const res = await fetch('/api/gemini/generate-from-prompt', {
+  const res = await fetch(apiUrl('/api/gemini/generate-from-prompt'), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ prompt, composition }),
@@ -277,7 +308,7 @@ export async function sendAssistantChat(payload: {
   versions: ProjectVersion[];
   chatHistory: ChatMessage[];
 }): Promise<ChatAssistantResponse> {
-  const res = await fetch('/api/gemini/chat', {
+  const res = await fetch(apiUrl('/api/gemini/chat'), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
@@ -339,7 +370,7 @@ export interface GitStatusResponse {
 }
 
 export async function getGitSyncStatus(): Promise<GitStatusResponse> {
-  const res = await fetch('/api/system/git-status', {
+  const res = await fetch(apiUrl('/api/system/git-status'), {
     headers: buildHeaders(),
   });
   const data = await res.json();
@@ -357,7 +388,7 @@ export async function pushGitUpdate(message?: string): Promise<{
   message: string;
   output: string;
 }> {
-  const res = await fetch('/api/system/git-push', {
+  const res = await fetch(apiUrl('/api/system/git-push'), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ message }),

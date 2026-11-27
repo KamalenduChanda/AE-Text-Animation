@@ -75,6 +75,7 @@ export const App: React.FC = () => {
   );
   const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [accessTokenRequired, setAccessTokenRequired] = useState(false);
+  const [backendAvailable, setBackendAvailable] = useState(true);
 
   const [recreateSession, setRecreateSession] = useState<RecreateSessionState>({
     file: null,
@@ -116,10 +117,12 @@ export const App: React.FC = () => {
       .then((res) => {
         setServerKeyConfigured(res.serverKeyConfigured);
         setAccessTokenRequired(res.accessTokenRequired);
+        setBackendAvailable(res.backendAvailable);
       })
       .catch(() => {
         setServerKeyConfigured(false);
         setAccessTokenRequired(false);
+        setBackendAvailable(false);
       });
   }, []);
 
@@ -494,10 +497,16 @@ export const App: React.FC = () => {
         settings={geminiSettings}
         serverKeyConfigured={serverKeyConfigured}
         accessTokenRequired={accessTokenRequired}
+        backendAvailable={backendAvailable}
         onClose={() => setApiSettingsOpen(false)}
         onSave={(next) => {
           setGeminiSettings(next);
           saveGeminiSettings(next);
+          void getGeminiServerStatus().then((res) => {
+            setServerKeyConfigured(res.serverKeyConfigured);
+            setAccessTokenRequired(res.accessTokenRequired);
+            setBackendAvailable(res.backendAvailable);
+          });
           showToast('Saved Gemini API settings');
         }}
       />
