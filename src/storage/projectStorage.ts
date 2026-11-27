@@ -69,9 +69,10 @@ export function normalizeStoredGeminiModel(model?: string): string {
     !m ||
     m === 'gemini-2.5-flash' ||
     m === 'gemini-2.0-flash' ||
-    m === 'gemini-1.5-flash'
+    m === 'gemini-1.5-flash' ||
+    m === 'gemini-3.8-flash'
   ) {
-    return 'gemini-3.8-flash';
+    return 'gemini-3-flash-preview';
   }
   if (m === 'gemini-2.5-pro' || m === 'gemini-1.5-pro') {
     return 'gemini-3.1-pro-preview';
@@ -82,7 +83,7 @@ export function normalizeStoredGeminiModel(model?: string): string {
 export function loadGeminiSettings(): GeminiClientSettings {
   const defaults: GeminiClientSettings = {
     apiKey: '',
-    model: 'gemini-3.8-flash',
+    model: 'gemini-3-flash-preview',
     appAccessToken: '',
   };
   if (typeof localStorage === 'undefined') return defaults;

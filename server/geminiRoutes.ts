@@ -6,6 +6,7 @@ import multer from 'multer';
 import {
   FileState,
   GoogleGenAI,
+  ThinkingLevel,
   createPartFromUri,
   type Part,
 } from '@google/genai';
@@ -46,11 +47,11 @@ const upload = multer({
   },
 });
 
-const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
 const FALLBACK_GEMINI_MODELS = [
-  'gemini-3.8-flash',
   'gemini-3-flash-preview',
   'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
 ];
 
 function normalizeGeminiModel(raw?: string): string {
@@ -59,7 +60,8 @@ function normalizeGeminiModel(raw?: string): string {
     !m ||
     m === 'gemini-2.5-flash' ||
     m === 'gemini-2.0-flash' ||
-    m === 'gemini-1.5-flash'
+    m === 'gemini-1.5-flash' ||
+    m === 'gemini-3.8-flash'
   ) {
     return DEFAULT_GEMINI_MODEL;
   }
@@ -70,18 +72,11 @@ function normalizeGeminiModel(raw?: string): string {
 }
 
 function isRetryableModelError(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : '';
   const msg = err instanceof Error ? err.message : String(err);
-  return (
-    msg.includes('NOT_FOUND') ||
-    msg.includes('404') ||
-    msg.includes('no longer available') ||
-    msg.includes('503') ||
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('high demand') ||
-    msg.includes('429') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('AbortError') ||
-    msg.includes('timed out')
+  if (name === 'AbortError' || name === 'TimeoutError') return true;
+  return /NOT_FOUND|404|no longer available|503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED|aborted|timeout/i.test(
+    msg
   );
 }
 
@@ -96,14 +91,16 @@ async function generateWithFallback(
   );
 
   let lastError: unknown;
-  for (const candidate of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    const timeoutMs = i === 0 ? 18_000 : 22_000;
     try {
       return await ai.models.generateContent({
         model: candidate,
         contents,
         config: {
           ...config,
-          abortSignal: AbortSignal.timeout(25_000),
+          abortSignal: AbortSignal.timeout(timeoutMs),
         },
       });
     } catch (err) {
@@ -562,6 +559,7 @@ Units: opacity 0..100, scale 0..500, blur 0..50 px, tracking -200..400, position
         {
           responseMimeType: 'application/json',
           temperature: 0.4,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         }
       );
 
@@ -640,6 +638,7 @@ Respond ONLY with valid JSON:
         {
           responseMimeType: 'application/json',
           temperature: 0.3,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         }
       );
 
