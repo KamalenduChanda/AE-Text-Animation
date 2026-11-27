@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 
-const API_KEY_PATTERN = /AIza[0-9A-Za-z_-]{20,}/g;
+const API_KEY_PATTERN = /(?:AIza|AQ\.)[0-9A-Za-z._-]{20,}/g;
 
 export function redactSecrets(input: string): string {
   return input.replace(API_KEY_PATTERN, '[REDACTED_KEY]');

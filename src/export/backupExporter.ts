@@ -26,7 +26,7 @@ export interface ProjectBackupPayload {
 const SENSITIVE_KEY_PATTERN =
   /^(api[_-]?key|gemini[_-]?api[_-]?key|gemini[_-]?key|x-gemini-api-key|secret|access[_-]?token|auth[_-]?token|password)$/i;
 
-const API_KEY_VALUE_PATTERN = /AIza[0-9A-Za-z_-]{20,}/g;
+const API_KEY_VALUE_PATTERN = /(?:AIza|AQ\.)[0-9A-Za-z._-]{20,}/g;
 
 export function sanitizeForBackup<T>(value: T): T {
   if (typeof value === 'string') {

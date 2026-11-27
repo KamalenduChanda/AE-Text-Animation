@@ -2,9 +2,9 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const SECRET_PATTERNS = [
-  /AIza[0-9A-Za-z_-]{25,}/g,
-  /GEMINI_API_KEY\s*=\s*["']?[A-Za-z0-9_-]{16,}/g,
-  /APP_ACCESS_TOKEN\s*=\s*["']?[A-Za-z0-9_-]{8,}/g,
+  /(?:AIza|AQ\.)[0-9A-Za-z._-]{20,}/g,
+  /GEMINI_API_KEY\s*=\s*["']?[A-Za-z0-9._-]{16,}/g,
+  /APP_ACCESS_TOKEN\s*=\s*["']?[A-Za-z0-9._-]{8,}/g,
   /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g,
 ];
 

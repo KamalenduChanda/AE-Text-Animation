@@ -43,11 +43,16 @@ function makeRes() {
 }
 
 describe('API Security Middleware', () => {
-  it('redacts Gemini API keys from error text', () => {
+  it('redacts Gemini API keys (AIza and AQ. formats) from error text', () => {
     const leaked = 'Request failed with key AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz123456';
     const clean = redactSecrets(leaked);
     expect(clean).not.toContain('AIzaSy');
     expect(clean).toContain('[REDACTED_KEY]');
+
+    const leakedAq = 'Token failure AQ.FakeTestTokenValue1234567890AbCdEf';
+    const cleanAq = redactSecrets(leakedAq);
+    expect(cleanAq).not.toContain('AQ.FakeTestToken');
+    expect(cleanAq).toContain('[REDACTED_KEY]');
   });
 
   it('allows localhost and same-host origins while blocking unknown cross-origins', () => {
