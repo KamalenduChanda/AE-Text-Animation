@@ -39,6 +39,7 @@ interface ChatAssistantProps {
   onClearChatHistory: () => void;
   onApplySpecChange: (nextSpec: AnimationSpec, mode: 'patch' | 'replace') => void;
   onCreateNewVersion: (nextSpec: AnimationSpec, versionName: string) => void;
+  onOpenApiSettings?: () => void;
   onClose: () => void;
 }
 
@@ -64,6 +65,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
   onClearChatHistory,
   onApplySpecChange,
   onCreateNewVersion,
+  onOpenApiSettings,
   onClose,
 }) => {
   const [input, setInput] = useState('');
@@ -424,8 +426,17 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({
       </div>
 
       {error && (
-        <div className="mx-3 mb-2 p-2 rounded bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-300">
-          {error}
+        <div className="mx-3 mb-2 p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-200 space-y-2">
+          <div>{error}</div>
+          {onOpenApiSettings && error.toLowerCase().includes('api') && (
+            <button
+              type="button"
+              onClick={onOpenApiSettings}
+              className="px-2.5 py-1 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-[11px]"
+            >
+              Open Gemini API Settings
+            </button>
+          )}
         </div>
       )}
 

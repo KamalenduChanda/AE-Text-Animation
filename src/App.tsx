@@ -466,6 +466,7 @@ export const App: React.FC = () => {
               });
               showToast(`Created new version "${versionName}"`);
             }}
+            onOpenApiSettings={() => setApiSettingsOpen(true)}
             onClose={() => setChatOpen(false)}
           />
         )}

@@ -338,7 +338,7 @@ export const ApiSettingsModal: React.FC<{
             {serverKeyConfigured
               ? 'Server GEMINI_API_KEY is secured in server .env (never exposed to browser or GitHub).'
               : !backendAvailable
-                ? 'Static hosting mode detected (e.g. GitHub Pages): Studio, Stock Video Export, Font Import, Library & AE Exports work offline. Enter a Backend API URL below to connect your secured Render/Railway server for AI features.'
+                ? 'Static hosting mode (GitHub Pages): Studio, Stock Video Export, Font Import, Library & AE Exports work offline. Enter your Gemini API key below (kept strictly in your own browser) to run AI directly—or enter a Render/Railway Backend API URL.'
                 : 'No server GEMINI_API_KEY in .env. Paste your Gemini API key below (kept in local browser settings only, never exported in JSON backups or Git).'}
           </div>
 
