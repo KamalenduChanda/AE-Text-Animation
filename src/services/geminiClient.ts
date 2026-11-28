@@ -9,6 +9,7 @@ import type {
   VideoAnalysisResult,
 } from '../types/animation';
 import { BUILT_IN_PRESETS } from '../engine/presets';
+import { normalizeVideoAnalysisResult } from '../engine/reconstructor';
 import { loadGeminiSettings } from '../storage/projectStorage';
 import {
   runDirectBrowserChat,
@@ -244,10 +245,14 @@ export async function analyzeVideoWithGemini(payload: {
       headers: buildHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
-    return await parseApiJson<{
+    const out = await parseApiJson<{
       analysis: VideoAnalysisResult;
       remoteFileCleanedUp: boolean;
     }>(res, 'Video analysis request failed.');
+    return {
+      analysis: normalizeVideoAnalysisResult(out.analysis),
+      remoteFileCleanedUp: out.remoteFileCleanedUp,
+    };
   } catch (err) {
     if (err instanceof BackendUnavailableError && settings.apiKey.trim()) {
       const analysis = await runDirectBrowserVideoAnalysis({
@@ -258,7 +263,10 @@ export async function analyzeVideoWithGemini(payload: {
         frames: payload.frames,
         videoMeta: payload.videoMeta,
       });
-      return { analysis, remoteFileCleanedUp: false };
+      return {
+        analysis: normalizeVideoAnalysisResult(analysis),
+        remoteFileCleanedUp: false,
+      };
     }
     throw err;
   }
@@ -274,28 +282,35 @@ export async function analyzeDifferencesWithGemini(payload: {
   referenceAnalysis?: VideoAnalysisResult;
 }): Promise<DifferenceAnalysisResult> {
   const settings = loadGeminiSettings();
+  let result: DifferenceAnalysisResult;
   try {
     const res = await fetch(apiUrl('/api/gemini/analyze-differences'), {
       method: 'POST',
       headers: buildHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
-    return await parseApiJson<DifferenceAnalysisResult>(
+    result = await parseApiJson<DifferenceAnalysisResult>(
       res,
       'Difference analysis failed.'
     );
   } catch (err) {
     if (err instanceof BackendUnavailableError && settings.apiKey.trim()) {
-      return await runDirectBrowserDiffAnalysis({
+      result = await runDirectBrowserDiffAnalysis({
         apiKey: settings.apiKey.trim(),
         model: settings.model,
         currentSpec: payload.currentSpec,
         pairs: payload.pairs,
         referenceAnalysis: payload.referenceAnalysis,
       });
+    } else {
+      throw err;
     }
-    throw err;
   }
+  return {
+    overallMatchScore: Number(result?.overallMatchScore) || 70,
+    summary: String(result?.summary || ''),
+    differences: Array.isArray(result?.differences) ? result.differences : [],
+  };
 }
 
 export function normalizeCanonicalSpec(
@@ -347,7 +362,12 @@ export function normalizeCanonicalSpec(
           },
     shapeStyle: l.shapeStyle,
     keyframes: l.keyframes ?? {},
-    textAnimators: Array.isArray(l.textAnimators) ? l.textAnimators : [],
+    textAnimators: Array.isArray(l.textAnimators)
+      ? l.textAnimators.map((a) => ({
+          ...a,
+          properties: Array.isArray(a?.properties) ? a.properties : [],
+        }))
+      : [],
     effects: Array.isArray(l.effects) ? l.effects : [],
   }));
 

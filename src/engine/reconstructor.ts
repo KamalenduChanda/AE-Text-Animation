@@ -59,8 +59,24 @@ function normalizeOpacityPair(
   };
 }
 
-function sanitizeEasing(easing?: EasingSpec, fallbackOvershoot = 0): EasingSpec {
-  if (!easing || !easing.type) {
+function sanitizeEasing(
+  easing?: EasingSpec | string,
+  fallbackOvershoot = 0
+): EasingSpec {
+  if (typeof easing === 'string') {
+    const low = easing.toLowerCase();
+    if (low.includes('overshoot') || low.includes('back')) {
+      return { type: 'overshoot', overshoot: fallbackOvershoot || 0.25 };
+    }
+    if (low.includes('spring') || low.includes('elastic') || low.includes('bounce')) {
+      return { type: 'spring', damping: 0.42, frequency: 2.5 };
+    }
+    if (low.includes('in-out') || low.includes('inout')) return { type: 'easeInOut' };
+    if (low.includes('in')) return { type: 'easeIn' };
+    if (low.includes('linear')) return { type: 'linear' };
+    return { type: 'easeOut' };
+  }
+  if (!easing || typeof easing !== 'object' || !easing.type) {
     return fallbackOvershoot > 0
       ? { type: 'overshoot', overshoot: fallbackOvershoot }
       : { type: 'cubicBezier', bezier: [0.16, 1, 0.3, 1] };
@@ -68,9 +84,137 @@ function sanitizeEasing(easing?: EasingSpec, fallbackOvershoot = 0): EasingSpec 
   return easing;
 }
 
-function buildEffectsFromDescriptions(descriptions: string[]): LayerEffectSpec[] {
+function toStringArray(input: unknown): string[] {
+  if (Array.isArray(input)) {
+    return input.map((v) => String(v ?? '').trim()).filter(Boolean);
+  }
+  if (typeof input === 'string') {
+    return input
+      .split(/[,;|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function coercePropertiesArray(
+  rawProps: unknown
+): AnimatorPropertySpec[] {
+  if (Array.isArray(rawProps)) {
+    return rawProps.filter(
+      (p): p is AnimatorPropertySpec => Boolean(p && typeof p === 'object')
+    );
+  }
+  if (rawProps && typeof rawProps === 'object') {
+    // Handle object dictionary shape e.g. { opacity: { initialValue: 0, finalValue: 100 }, ... }
+    const out: AnimatorPropertySpec[] = [];
+    for (const [key, val] of Object.entries(rawProps as Record<string, unknown>)) {
+      if (val && typeof val === 'object') {
+        const obj = val as Record<string, unknown>;
+        const propName = String(obj.property || key) as AnimatorPropertyKey;
+        out.push({
+          ...(obj as unknown as AnimatorPropertySpec),
+          property: propName,
+        });
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+export function normalizeVideoAnalysisResult(
+  raw: unknown
+): VideoAnalysisResult {
+  let obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (
+    obj.analysis &&
+    typeof obj.analysis === 'object' &&
+    !('layers' in obj)
+  ) {
+    obj = obj.analysis as Record<string, unknown>;
+  }
+  const rawLayers = Array.isArray(obj.layers)
+    ? obj.layers
+    : obj.layers && typeof obj.layers === 'object'
+      ? [obj.layers]
+      : [];
+
+  const layers = rawLayers
+    .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
+    .map((l, idx) => ({
+      layerName: String(l.layerName || `Layer ${idx + 1}`),
+      textContent: String(l.textContent || 'RECREATED TEXT'),
+      estimatedFontFamily: String(l.estimatedFontFamily || 'Montserrat'),
+      estimatedFontWeight: Number(l.estimatedFontWeight) || 700,
+      estimatedFontSize: Number(l.estimatedFontSize) || 96,
+      textColor: String(l.textColor || '#ffffff'),
+      textAlign: (l.textAlign === 'left' || l.textAlign === 'right'
+        ? l.textAlign
+        : 'center') as 'left' | 'center' | 'right',
+      sequencingMode: (l.sequencingMode || 'word') as AnimatorTarget,
+      sequencingOrder: (l.sequencingOrder || 'forward') as 'forward' | 'reverse' | 'centerOut' | 'random',
+      appearanceDescription: String(l.appearanceDescription || ''),
+      disappearanceDescription: String(l.disappearanceDescription || ''),
+      movementDirection: String(l.movementDirection || ''),
+      visualEffects: toStringArray(l.visualEffects),
+      animationStartTime: Number(l.animationStartTime) || 0.15,
+      animationEndTime: Number(l.animationEndTime) || 1.2,
+      transitionDuration: Number(l.transitionDuration) || 0.9,
+      staggerTiming: Number(l.staggerTiming) || 0.06,
+      overshootAmount: Number(l.overshootAmount) || 0,
+      properties: coercePropertiesArray(l.properties),
+    }));
+
+  const rawBg = (obj.background && typeof obj.background === 'object'
+    ? obj.background
+    : {}) as Record<string, unknown>;
+  const rawComp = (obj.compositionEstimate && typeof obj.compositionEstimate === 'object'
+    ? obj.compositionEstimate
+    : {}) as Record<string, unknown>;
+  const rawObs = (obj.timelineObservations && typeof obj.timelineObservations === 'object'
+    ? obj.timelineObservations
+    : {}) as Record<string, unknown>;
+
+  return {
+    summary: String(obj.summary || 'AI video recreation analysis'),
+    overallConfidence: Number(obj.overallConfidence) || 0.7,
+    uncertainProperties: toStringArray(obj.uncertainProperties),
+    background: {
+      primaryColor: String(rawBg.primaryColor || '#090d16'),
+      secondaryColor: rawBg.secondaryColor ? String(rawBg.secondaryColor) : undefined,
+      hasGradient: Boolean(rawBg.hasGradient),
+      gradientAngle: rawBg.gradientAngle !== undefined ? Number(rawBg.gradientAngle) : undefined,
+      description: String(rawBg.description || ''),
+    },
+    compositionEstimate: {
+      duration: Number(rawComp.duration) || 4.0,
+      fps: Number(rawComp.fps) || 60,
+    },
+    timelineObservations: {
+      textAppearance: String(rawObs.textAppearance || 'N/A'),
+      textDisappearance: String(rawObs.textDisappearance || 'N/A'),
+      sequencing: String(rawObs.sequencing || 'N/A'),
+      positionAndDirection: String(rawObs.positionAndDirection || 'N/A'),
+      scaleAndRotation: String(rawObs.scaleAndRotation || 'N/A'),
+      opacity: String(rawObs.opacity || 'N/A'),
+      blur: String(rawObs.blur || 'N/A'),
+      trackingAndLetterSpacing: String(rawObs.trackingAndLetterSpacing || 'N/A'),
+      easing: String(rawObs.easing || 'N/A'),
+      overshoot: String(rawObs.overshoot || 'N/A'),
+      staggerTiming: String(rawObs.staggerTiming || 'N/A'),
+      transitionDuration: String(rawObs.transitionDuration || 'N/A'),
+      backgroundAndColor: String(rawObs.backgroundAndColor || 'N/A'),
+      visualEffects: String(rawObs.visualEffects || 'N/A'),
+      startAndEndTimes: String(rawObs.startAndEndTimes || 'N/A'),
+    },
+    layers,
+  };
+}
+
+function buildEffectsFromDescriptions(descriptions: unknown): LayerEffectSpec[] {
   const effects: LayerEffectSpec[] = [];
-  const lower = descriptions.map((d) => d.toLowerCase()).join(' | ');
+  const lower = toStringArray(descriptions).map((d) => d.toLowerCase()).join(' | ');
 
   if (lower.includes('shadow')) {
     effects.push({
@@ -112,7 +256,7 @@ function buildEffectsFromDescriptions(descriptions: string[]): LayerEffectSpec[]
 }
 
 export function reconstructSpecFromAnalysis(
-  analysis: VideoAnalysisResult,
+  rawAnalysis: VideoAnalysisResult,
   videoMeta?: {
     width?: number;
     height?: number;
@@ -121,6 +265,7 @@ export function reconstructSpecFromAnalysis(
     fileName?: string;
   }
 ): AnimationSpec {
+  const analysis = normalizeVideoAnalysisResult(rawAnalysis);
   const compWidth =
     videoMeta?.width && videoMeta.width >= 320
       ? videoMeta.width >= 1080
@@ -190,9 +335,9 @@ export function reconstructSpecFromAnalysis(
       Math.min(260, Math.round(al.estimatedFontSize || (index === 0 ? 96 : 56)))
     );
 
-    const normalizedProps: AnimatorPropertySpec[] = (al.properties || []).map((p) => {
-      let initialValue = p.initialValue;
-      let finalValue = p.finalValue;
+    const normalizedProps: AnimatorPropertySpec[] = coercePropertiesArray(al.properties).map((p) => {
+      let initialValue = Number(p.initialValue ?? (p.property === 'opacity' || p.property === 'scale' ? 100 : 0));
+      let finalValue = Number(p.finalValue ?? (p.property === 'opacity' || p.property === 'scale' ? 100 : 0));
 
       if (p.property === 'scale') {
         const pair = normalizeScalePair(initialValue, finalValue);

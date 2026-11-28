@@ -138,4 +138,33 @@ describe('Video Analysis Reconstructor', () => {
     expect(holdUnit.opacity).toBe(100);
     expect(endUnit.opacity).toBe(0);
   });
+
+  it('coerces non-array Gemini outputs (object properties, string visualEffects, string easing, single-object layers) without throwing', () => {
+    const looseAiPayload = {
+      summary: 'Loose JSON test',
+      overallConfidence: 0.75,
+      uncertainProperties: 'Exact blur radius',
+      layers: {
+        layerName: 'Hero',
+        textContent: 'HELLO',
+        visualEffects: 'Glow, Drop Shadow',
+        properties: {
+          opacity: { initialValue: 0, finalValue: 100, startTime: 0.1, endTime: 0.8, easing: 'easeOut' },
+          positionY: { initialValue: 40, finalValue: 0, startTime: 0.1, endTime: 0.9, easing: 'overshoot' },
+        },
+      },
+    } as unknown as VideoAnalysisResult;
+
+    const spec = reconstructSpecFromAnalysis(looseAiPayload, {
+      width: 1920,
+      height: 1080,
+      duration: 3.0,
+    });
+
+    expect(spec.layers.length).toBe(1);
+    expect(spec.layers[0].effects.some((e) => e.type === 'glow')).toBe(true);
+    expect(spec.layers[0].effects.some((e) => e.type === 'dropShadow')).toBe(true);
+    expect(spec.layers[0].textAnimators[0].properties.length).toBe(2);
+    expect(spec.layers[0].textAnimators[0].properties[1].easing.type).toBe('overshoot');
+  });
 });

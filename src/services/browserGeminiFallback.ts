@@ -269,7 +269,7 @@ export async function runDirectBrowserVideoAnalysis(params: {
     analysisDetail: string;
   };
 }): Promise<VideoAnalysisResult> {
-  const { createPartFromUri } = await import('@google/genai');
+  const { createPartFromUri, ThinkingLevel } = await import('@google/genai');
   const contents: unknown[] = [];
   if (params.videoFileUri && params.videoMimeType) {
     contents.push(createPartFromUri(params.videoFileUri, params.videoMimeType));
@@ -287,7 +287,14 @@ export async function runDirectBrowserVideoAnalysis(params: {
   }
 
   contents.push(`Analyze all 15 motion dimensions (text appearance, disappearance, char/word/line sequencing, position & direction, scale & rotation, opacity, blur, tracking, easing, overshoot, stagger timing, transition duration, background & color, visual effects, start & end times).
-Return ONLY valid JSON with: summary, overallConfidence (0..1), uncertainProperties (string[]), background ({primaryColor, secondaryColor, hasGradient, gradientAngle, description}), compositionEstimate ({duration, fps}), timelineObservations (all 15 string fields), and layers (each with layerName, textContent, estimatedFontFamily, estimatedFontWeight, estimatedFontSize, textColor, textAlign, sequencingMode, sequencingOrder, animationStartTime, animationEndTime, transitionDuration, staggerTiming, overshootAmount, visualEffects, properties array where each property has initialValue, finalValue, startTime, endTime, easing, delay, stagger, animationTarget, confidenceLevel, isEstimated, uncertaintyNote).`);
+Return ONLY valid JSON with:
+- summary: string
+- overallConfidence: number (0..1)
+- uncertainProperties: string[] (MUST be a JSON array of strings)
+- background: { primaryColor: "#hex", secondaryColor: "#hex", hasGradient: boolean, gradientAngle: number, description: string }
+- compositionEstimate: { duration: number, fps: number }
+- timelineObservations: { textAppearance, textDisappearance, sequencing, positionAndDirection, scaleAndRotation, opacity, blur, trackingAndLetterSpacing, easing, overshoot, staggerTiming, transitionDuration, backgroundAndColor, visualEffects, startAndEndTimes }
+- layers: ARRAY of objects, each with { layerName, textContent, estimatedFontFamily, estimatedFontWeight, estimatedFontSize, textColor, textAlign, sequencingMode, sequencingOrder, animationStartTime, animationEndTime, transitionDuration, staggerTiming, overshootAmount, visualEffects: string[], properties: ARRAY of objects [{ property, initialValue, finalValue, startTime, endTime, easing: { type }, delay, stagger, animationTarget, confidenceLevel, isEstimated, uncertaintyNote }] }.`);
 
   const response = await generateBrowserWithFallback(
     params.apiKey,
@@ -296,6 +303,7 @@ Return ONLY valid JSON with: summary, overallConfidence (0..1), uncertainPropert
     {
       responseMimeType: 'application/json',
       temperature: 0.2,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     }
   );
 
