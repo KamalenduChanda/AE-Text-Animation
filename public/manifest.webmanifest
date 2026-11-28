@@ -1,0 +1,9 @@
+{
+  "name": "MotionCraft Studio",
+  "short_name": "MotionCraft",
+  "description": "Offline-ready motion text studio, 102+ animation styles, stock video & After Effects exporter.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10"
+}

@@ -22,13 +22,42 @@ import {
 } from './browserGeminiFallback';
 
 const STATIC_HOST_MISSING_KEY_MSG =
-  'AI Helper is running on static GitHub Pages without a backend server. Click "Open API Settings" below (or 0.0 FPS → Gemini API & Security) and paste your Gemini API key—or add your Render/Railway Backend API URL.';
+  'AI Helper is running without a backend server. Click "Open API Settings" below (or 0.0 FPS → Gemini API & Security) and paste your Gemini API key—or add your Render/Railway Backend API URL.';
+
+const OFFLINE_AI_MSG =
+  'You are currently offline. All Studio animations, 102+ styles, Favorites, Saved Presets, Custom Font uploads, Stock Video Export, and After Effects JSX exports work 100% offline. Connect to the internet to use Gemini AI.';
 
 class BackendUnavailableError extends Error {
   constructor() {
     super(STATIC_HOST_MISSING_KEY_MSG);
     this.name = 'BackendUnavailableError';
   }
+}
+
+function isOfflineNow(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function shouldBypassRelativeBackend(): boolean {
+  if (getApiBaseUrl()) return false;
+  return (
+    typeof window !== 'undefined' && window.location.protocol === 'file:'
+  );
+}
+
+async function fetchBackendJson<T>(
+  path: string,
+  init: RequestInit | undefined,
+  fallbackError: string
+): Promise<T> {
+  if (isOfflineNow() && !getApiBaseUrl()) {
+    throw new Error(OFFLINE_AI_MSG);
+  }
+  if (shouldBypassRelativeBackend()) {
+    throw new BackendUnavailableError();
+  }
+  const res = await fetch(apiUrl(path), init);
+  return parseApiJson<T>(res, fallbackError);
 }
 
 async function parseApiJson<T>(res: Response, fallbackError: string): Promise<T> {
@@ -79,6 +108,14 @@ export async function getGeminiServerStatus(): Promise<{
   backendAvailable: boolean;
   defaultModel: string;
 }> {
+  if (shouldBypassRelativeBackend() || isOfflineNow()) {
+    return {
+      serverKeyConfigured: false,
+      accessTokenRequired: false,
+      backendAvailable: false,
+      defaultModel: 'gemini-3-flash-preview',
+    };
+  }
   try {
     const res = await fetch(apiUrl('/api/gemini/status'));
     const ctype = res.headers.get('content-type') || '';
@@ -120,6 +157,15 @@ export function uploadVideoViaGeminiFilesApi(
   onUploadProgress?: (pct: number) => void
 ): Promise<UploadedGeminiFile> {
   const settings = loadGeminiSettings();
+  if (isOfflineNow() && !getApiBaseUrl()) {
+    return Promise.reject(new Error(OFFLINE_AI_MSG));
+  }
+  if (shouldBypassRelativeBackend()) {
+    if (settings.apiKey.trim()) {
+      return runDirectBrowserFilesUpload(settings.apiKey.trim(), file);
+    }
+    return Promise.reject(new BackendUnavailableError());
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', apiUrl('/api/gemini/files/upload'));
@@ -181,11 +227,11 @@ export async function pollGeminiFileUntilActive(
   for (let attempt = 0; attempt < 45; attempt++) {
     let data: { name: string; uri: string; mimeType: string; state: string; error?: string };
     try {
-      const res = await fetch(
-        apiUrl(`/api/gemini/files/status?name=${encodeURIComponent(fileName)}`),
-        { headers: buildHeaders() }
+      data = await fetchBackendJson(
+        `/api/gemini/files/status?name=${encodeURIComponent(fileName)}`,
+        { headers: buildHeaders() },
+        'Failed to poll Gemini file status.'
       );
-      data = await parseApiJson(res, 'Failed to poll Gemini file status.');
     } catch (err) {
       if (err instanceof BackendUnavailableError && settings.apiKey.trim()) {
         data = await runDirectBrowserFileStatus(settings.apiKey.trim(), fileName);
@@ -204,8 +250,14 @@ export async function pollGeminiFileUntilActive(
 }
 
 export async function deleteGeminiRemoteFile(fileName: string): Promise<void> {
-  if (!fileName) return;
+  if (!fileName || isOfflineNow()) return;
   const settings = loadGeminiSettings();
+  if (shouldBypassRelativeBackend()) {
+    if (settings.apiKey.trim()) {
+      await runDirectBrowserFileDelete(settings.apiKey.trim(), fileName).catch(() => {});
+    }
+    return;
+  }
   try {
     const res = await fetch(
       apiUrl(`/api/gemini/files?name=${encodeURIComponent(fileName)}`),
@@ -240,15 +292,18 @@ export async function analyzeVideoWithGemini(payload: {
 }): Promise<{ analysis: VideoAnalysisResult; remoteFileCleanedUp: boolean }> {
   const settings = loadGeminiSettings();
   try {
-    const res = await fetch(apiUrl('/api/gemini/analyze-video'), {
-      method: 'POST',
-      headers: buildHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(payload),
-    });
-    const out = await parseApiJson<{
+    const out = await fetchBackendJson<{
       analysis: VideoAnalysisResult;
       remoteFileCleanedUp: boolean;
-    }>(res, 'Video analysis request failed.');
+    }>(
+      '/api/gemini/analyze-video',
+      {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+      'Video analysis request failed.'
+    );
     return {
       analysis: normalizeVideoAnalysisResult(out.analysis),
       remoteFileCleanedUp: out.remoteFileCleanedUp,
@@ -284,13 +339,13 @@ export async function analyzeDifferencesWithGemini(payload: {
   const settings = loadGeminiSettings();
   let result: DifferenceAnalysisResult;
   try {
-    const res = await fetch(apiUrl('/api/gemini/analyze-differences'), {
-      method: 'POST',
-      headers: buildHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(payload),
-    });
-    result = await parseApiJson<DifferenceAnalysisResult>(
-      res,
+    result = await fetchBackendJson<DifferenceAnalysisResult>(
+      '/api/gemini/analyze-differences',
+      {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
       'Difference analysis failed.'
     );
   } catch (err) {
@@ -396,13 +451,13 @@ export async function generateSpecFromPrompt(
   const settings = loadGeminiSettings();
   let specPayload: unknown;
   try {
-    const res = await fetch(apiUrl('/api/gemini/generate-from-prompt'), {
-      method: 'POST',
-      headers: buildHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ prompt, composition }),
-    });
-    const data = await parseApiJson<{ spec: unknown }>(
-      res,
+    const data = await fetchBackendJson<{ spec: unknown }>(
+      '/api/gemini/generate-from-prompt',
+      {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ prompt, composition }),
+      },
       'Prompt generation failed.'
     );
     specPayload = data.spec;
@@ -441,34 +496,34 @@ export async function sendAssistantChat(payload: {
   const settings = loadGeminiSettings();
   let data: Record<string, unknown>;
   try {
-    const res = await fetch(apiUrl('/api/gemini/chat'), {
-      method: 'POST',
-      headers: buildHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        message: payload.message,
-        projectContext: {
-          spec: payload.spec,
-          selectedLayerId: payload.selectedLayerId,
-          referenceMetadata: payload.referenceMetadata,
-          versions: payload.versions.map((v) => ({
-            id: v.id,
-            name: v.name,
-            source: v.source,
+    data = await fetchBackendJson<Record<string, unknown>>(
+      '/api/gemini/chat',
+      {
+        method: 'POST',
+        headers: buildHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          message: payload.message,
+          projectContext: {
+            spec: payload.spec,
+            selectedLayerId: payload.selectedLayerId,
+            referenceMetadata: payload.referenceMetadata,
+            versions: payload.versions.map((v) => ({
+              id: v.id,
+              name: v.name,
+              source: v.source,
+            })),
+            presetsSummary: BUILT_IN_PRESETS.map((p) => ({
+              id: p.id,
+              name: p.name,
+              category: p.category,
+            })),
+          },
+          chatHistory: payload.chatHistory.map((m) => ({
+            role: m.role,
+            content: m.content,
           })),
-          presetsSummary: BUILT_IN_PRESETS.map((p) => ({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-          })),
-        },
-        chatHistory: payload.chatHistory.map((m) => ({
-          role: m.role,
-          content: m.content,
-        })),
-      }),
-    });
-    data = await parseApiJson<Record<string, unknown>>(
-      res,
+        }),
+      },
       'Assistant request failed.'
     );
   } catch (err) {
@@ -519,6 +574,12 @@ export interface GitStatusResponse {
 }
 
 export async function getGitSyncStatus(): Promise<GitStatusResponse> {
+  if (shouldBypassRelativeBackend() || isOfflineNow()) {
+    return {
+      available: false,
+      reason: 'Git sync is disabled while running in Offline / Portable mode.',
+    };
+  }
   try {
     const res = await fetch(apiUrl('/api/system/git-status'), {
       headers: buildHeaders(),

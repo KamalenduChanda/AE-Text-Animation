@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
+  Download,
   Film,
+  HardDrive,
   KeyRound,
   Layers,
   Library,
@@ -11,6 +13,7 @@ import {
   Share2,
   Sparkles,
   Undo2,
+  WifiOff,
 } from 'lucide-react';
 import type {
   PreviewFpsTarget,
@@ -72,7 +75,23 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   hasGeminiConfigured,
 }) => {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+  const isFileProtocol =
+    typeof window !== 'undefined' && window.location.protocol === 'file:';
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const syncOnline = () =>
+      setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!settingsMenuOpen) return;
@@ -179,6 +198,30 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <BookmarkPlus className="w-3.5 h-3.5 text-cyan-400" />
           <span>Save</span>
         </button>
+
+        {isFileProtocol || isOffline ? (
+          <span
+            className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-medium text-emerald-300 whitespace-nowrap"
+            title="Running 100% locally & offline — animations, 102 styles, custom fonts, Stock Video & AE exports work without internet"
+          >
+            {isFileProtocol ? (
+              <HardDrive className="w-3.5 h-3.5" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5" />
+            )}
+            <span>Offline Mode</span>
+          </span>
+        ) : (
+          <a
+            href="./MotionCraft-Studio-Offline.html"
+            download="MotionCraft-Studio-Offline.html"
+            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-xs text-emerald-200 whitespace-nowrap"
+            title="Download single-file portable HTML to double-click and run offline on any PC"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Offline App</span>
+          </a>
+        )}
 
         {/* Compact Live FPS + Preview/API Settings Trigger */}
         <div className="relative">
@@ -310,12 +353,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               >
                 <span className="flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5" />
-                  <span>Gemini API & Security</span>
+                  <span>Gemini API &amp; Security</span>
                 </span>
                 <span className="text-[10px] font-semibold">
                   {hasGeminiConfigured ? 'Ready' : 'Setup'}
                 </span>
               </button>
+
+              {!isFileProtocol && (
+                <a
+                  href="./MotionCraft-Studio-Offline.html"
+                  download="MotionCraft-Studio-Offline.html"
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-xs"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Download className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Download Offline Portable App</span>
+                  </span>
+                  <span className="text-[10px] font-mono">.html</span>
+                </a>
+              )}
             </div>
           )}
         </div>

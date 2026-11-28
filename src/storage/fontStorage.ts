@@ -114,6 +114,11 @@ export async function importGoogleFontByName(
   if (!family) {
     throw new Error('Enter a Google Font name (for example: Bebas Neue, Poppins, Oswald).');
   }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(
+      'You are offline. Use "Upload Font File (.ttf / .otf / .woff)" to load custom fonts 100% offline.'
+    );
+  }
 
   if (typeof document !== 'undefined') {
     const encoded = encodeURIComponent(family).replace(/%20/g, '+');
@@ -163,7 +168,11 @@ export async function restoreSavedCustomFonts(): Promise<CustomFontRecord[]> {
     try {
       if (item.source === 'file' && item.dataBase64) {
         await registerFontBuffer(item.fontFamily, base64ToArrayBuffer(item.dataBase64));
-      } else if (item.source === 'google') {
+      } else if (
+        item.source === 'google' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        (typeof window === 'undefined' || window.location.protocol !== 'file:')
+      ) {
         await importGoogleFontByName(item.fontFamily);
       }
     } catch {
