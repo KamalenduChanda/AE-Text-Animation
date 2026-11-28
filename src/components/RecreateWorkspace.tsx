@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookmarkPlus,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -58,6 +59,7 @@ interface RecreateWorkspaceProps {
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   previewSettings: PreviewSettings;
   onOpenStudio: () => void;
+  onSavePreset?: () => void;
   customFonts?: CustomFontRecord[];
   onFontImported?: (rec: CustomFontRecord) => void;
 }
@@ -76,6 +78,7 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
   onUpdateSpec,
   previewSettings,
   onOpenStudio,
+  onSavePreset,
   customFonts = [],
   onFontImported,
 }) => {
@@ -570,6 +573,52 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
                 </div>
               )}
 
+              {onSavePreset && (
+                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-300">
+                      {analysis
+                        ? 'Preset generated and ready to save'
+                        : 'Save generated preset for reuse'}
+                    </span>
+                    {analysis && (
+                      <span className="text-[10px] font-mono text-emerald-400">
+                        Ready
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={running || (!analysis && spec.source !== 'ai-video-recreation')}
+                      onClick={onSavePreset}
+                      className="flex-1 min-w-[130px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs disabled:bg-slate-800 disabled:text-slate-500 transition-colors"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      <span>Save Preset</span>
+                    </button>
+                    {analysis && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSubTab('compare')}
+                          className="py-2 px-2.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-cyan-500/60 text-slate-200 text-xs font-medium"
+                        >
+                          Compare
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onOpenStudio}
+                          className="py-2 px-2.5 rounded-lg bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 text-xs font-medium"
+                        >
+                          Open Studio
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Progressive Disclosure: Advanced Analysis Options */}
               <div className="border-t border-slate-800/80 pt-2.5">
                 <button
@@ -762,6 +811,16 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {onSavePreset && (
+                    <button
+                      type="button"
+                      onClick={onSavePreset}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      <span>Save Preset</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSubTab('compare')}
@@ -926,6 +985,7 @@ export const RecreateWorkspace: React.FC<RecreateWorkspaceProps> = ({
           onSelectLayer={onSelectLayer}
           onUpdateSpec={onUpdateSpec}
           previewSettings={previewSettings}
+          onSavePreset={onSavePreset}
           customFonts={customFonts}
           onFontImported={onFontImported}
         />

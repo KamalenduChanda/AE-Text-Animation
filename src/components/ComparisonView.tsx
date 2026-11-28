@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkPlus,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -35,6 +36,7 @@ interface ComparisonViewProps {
   onSelectLayer: (id: string) => void;
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   previewSettings: PreviewSettings;
+  onSavePreset?: () => void;
   customFonts?: CustomFontRecord[];
   onFontImported?: (rec: CustomFontRecord) => void;
 }
@@ -49,6 +51,7 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
   onSelectLayer,
   onUpdateSpec,
   previewSettings,
+  onSavePreset,
   customFonts = [],
   onFontImported,
 }) => {
@@ -348,19 +351,31 @@ export const ComparisonView: React.FC<ComparisonViewProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleAnalyseDifferences}
-            disabled={analyzingDiff || !videoUrl}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 hover:opacity-95 text-slate-950 font-semibold text-xs disabled:opacity-40"
-          >
-            {analyzingDiff ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2">
+            {onSavePreset && (
+              <button
+                type="button"
+                onClick={onSavePreset}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>Save Preset</span>
+              </button>
             )}
-            <span>{analyzingDiff ? 'Analysing Differences...' : 'Analyse Differences'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleAnalyseDifferences}
+              disabled={analyzingDiff || !videoUrl}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 hover:opacity-95 text-slate-950 font-semibold text-xs disabled:opacity-40"
+            >
+              {analyzingDiff ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{analyzingDiff ? 'Analysing Differences...' : 'Analyse Differences'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Visual Comparison Viewport */}

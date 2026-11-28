@@ -368,6 +368,7 @@ export const App: React.FC = () => {
               onUpdateSpec={updateSpec}
               previewSettings={previewSettings}
               onOpenStudio={() => setActiveTab('studio')}
+              onSavePreset={() => setSaveLibOpen(true)}
               customFonts={customFonts}
               onFontImported={handleFontImported}
             />
@@ -478,6 +479,7 @@ export const App: React.FC = () => {
         open={presetsOpen}
         onClose={() => setPresetsOpen(false)}
         onSelectPreset={handleApplyPresetOrPrompt}
+        savedEntries={libraryEntries}
       />
 
       <PromptGeneratorModal
@@ -489,7 +491,16 @@ export const App: React.FC = () => {
 
       <SaveLibraryModal
         open={saveLibOpen}
-        defaultName={project.name}
+        defaultName={
+          activeTab === 'recreate' && project.referenceMetadata?.fileName
+            ? `Video Preset - ${project.referenceMetadata.fileName.replace(/\.[^.]+$/, '')}`
+            : project.name
+        }
+        defaultCategory={
+          activeTab === 'recreate' || project.spec.source === 'ai-video-recreation'
+            ? 'Video Recreations'
+            : 'Kinetic Typography'
+        }
         onClose={() => setSaveLibOpen(false)}
         onSave={(meta) => void handleSaveToLibrary(meta)}
       />

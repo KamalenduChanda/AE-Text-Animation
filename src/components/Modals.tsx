@@ -7,7 +7,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import type { AnimationSpec } from '../types/animation';
+import type { AnimationSpec, LibraryEntry } from '../types/animation';
 import {
   ALL_STYLE_PRESETS,
   BUILT_IN_PRESETS,
@@ -21,19 +21,29 @@ export const PresetsModal: React.FC<{
   open: boolean;
   onClose: () => void;
   onSelectPreset: (spec: AnimationSpec, name: string) => void;
-}> = ({ open, onClose, onSelectPreset }) => {
+  savedEntries?: LibraryEntry[];
+}> = ({ open, onClose, onSelectPreset, savedEntries = [] }) => {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
   const combinedList = useMemo(
     () => [
+      ...savedEntries.map((entry) => ({
+        id: `saved-${entry.id}`,
+        name: entry.name,
+        category: 'My Saved Presets',
+        description:
+          entry.description ||
+          `Saved custom preset (${entry.category})`,
+        spec: entry.spec,
+      })),
       ...ALL_STYLE_PRESETS,
       ...BUILT_IN_PRESETS.map((p) => ({
         ...p,
         category: 'Featured Classics',
       })),
     ],
-    []
+    [savedEntries]
   );
 
   const filtered = useMemo(() => {
@@ -95,6 +105,19 @@ export const PresetsModal: React.FC<{
             >
               All ({combinedList.length})
             </button>
+            {savedEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('My Saved Presets')}
+                className={`shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  selectedCategory === 'My Saved Presets'
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45'
+                    : 'bg-slate-900 text-emerald-300 border-emerald-500/30 hover:text-emerald-200'
+                }`}
+              >
+                My Saved Presets ({savedEntries.length})
+              </button>
+            )}
             {STYLE_CATEGORIES.map((cat) => (
               <button
                 key={cat}
@@ -275,16 +298,26 @@ export const PromptGeneratorModal: React.FC<{
 export const SaveLibraryModal: React.FC<{
   open: boolean;
   defaultName: string;
+  defaultCategory?: string;
   onClose: () => void;
   onSave: (meta: { name: string; category: string; description: string }) => void;
-}> = ({ open, defaultName, onClose, onSave }) => {
+}> = ({
+  open,
+  defaultName,
+  defaultCategory = 'Kinetic Typography',
+  onClose,
+  onSave,
+}) => {
   const [name, setName] = useState(defaultName);
-  const [category, setCategory] = useState('Kinetic Typography');
+  const [category, setCategory] = useState(defaultCategory);
   const [description, setDescription] = useState('');
 
   React.useEffect(() => {
-    if (open) setName(defaultName);
-  }, [open, defaultName]);
+    if (open) {
+      setName(defaultName);
+      setCategory(defaultCategory);
+    }
+  }, [open, defaultName, defaultCategory]);
 
   if (!open) return null;
 
@@ -293,7 +326,7 @@ export const SaveLibraryModal: React.FC<{
       <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
         <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-100">
-            Save to Personal Animation Library
+            Save Animation Preset
           </h3>
           <button
             type="button"
