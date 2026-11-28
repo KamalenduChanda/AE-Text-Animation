@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyRound,
   Loader2,
+  Play,
   Search,
   Sparkles,
   Wand2,
@@ -14,8 +15,64 @@ import {
   STYLE_CATEGORIES,
   cloneSpec,
 } from '../engine/presets';
+import { renderSpecToCanvas } from '../engine/canvasRenderer';
+import { RenderResourceCache } from '../engine/resourceCache';
 import { generateSpecFromPrompt } from '../services/geminiClient';
 import type { GeminiClientSettings } from '../storage/projectStorage';
+
+const StyleMiniPreviewCanvas: React.FC<{ spec: AnimationSpec }> = ({ spec }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cacheRef = useRef<RenderResourceCache | null>(null);
+
+  useEffect(() => () => {
+    cacheRef.current?.clear();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!cacheRef.current) cacheRef.current = new RenderResourceCache();
+    const cache = cacheRef.current;
+    let rafId = 0;
+    let lastDraw = 0;
+    const startMs = performance.now();
+    const duration = Math.max(0.5, spec.composition.duration);
+
+    const tick = (now: number) => {
+      if (now - lastDraw >= 32) {
+        lastDraw = now;
+        const t = ((now - startMs) / 1000) % duration;
+        renderSpecToCanvas(
+          canvas,
+          spec,
+          t,
+          { renderWidth: 320, renderHeight: 180, useOffscreenCanvas: false },
+          cache
+        );
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    renderSpecToCanvas(
+      canvas,
+      spec,
+      Math.min(0.8, duration * 0.45),
+      { renderWidth: 320, renderHeight: 180, useOffscreenCanvas: false },
+      cache
+    );
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [spec]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={320}
+      height={180}
+      className="w-44 sm:w-52 aspect-video rounded-lg border border-slate-700 bg-black shrink-0"
+    />
+  );
+};
 
 export const PresetsModal: React.FC<{
   open: boolean;
@@ -25,6 +82,7 @@ export const PresetsModal: React.FC<{
 }> = ({ open, onClose, onSelectPreset, savedEntries = [] }) => {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   const combinedList = useMemo(
     () => [
@@ -60,6 +118,14 @@ export const PresetsModal: React.FC<{
       );
     });
   }, [combinedList, query, selectedCategory]);
+
+  const previewTarget = useMemo(() => {
+    if (previewId) {
+      const found = combinedList.find((item) => item.id === previewId);
+      if (found) return found;
+    }
+    return filtered[0] ?? combinedList[0];
+  }, [previewId, combinedList, filtered]);
 
   if (!open) return null;
   return (
@@ -146,6 +212,41 @@ export const PresetsModal: React.FC<{
           </div>
         </div>
 
+        {previewTarget && (
+          <div className="px-4 py-2.5 border-b border-slate-800/80 bg-[#080b12] flex flex-col sm:flex-row items-center gap-3 shrink-0">
+            <StyleMiniPreviewCanvas spec={previewTarget.spec} />
+            <div className="flex-1 min-w-0 space-y-1 text-center sm:text-left">
+              <div className="flex items-center justify-center sm:justify-start gap-2">
+                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-semibold">
+                  Live Preview (Hover cards below)
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  {previewTarget.spec.composition.duration}s
+                </span>
+              </div>
+              <div className="text-sm font-semibold text-slate-100 truncate">
+                {previewTarget.name}
+              </div>
+              <p className="text-[11px] text-slate-400 line-clamp-2">
+                {previewTarget.description}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectPreset(cloneSpec(previewTarget.spec), previewTarget.name);
+                setQuery('');
+                setSelectedCategory('ALL');
+                onClose();
+              }}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Use Style</span>
+            </button>
+          </div>
+        )}
+
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto flex-1">
           {filtered.length === 0 ? (
             <div className="col-span-full py-10 text-center space-y-2">
@@ -168,13 +269,19 @@ export const PresetsModal: React.FC<{
               <button
                 key={preset.id}
                 type="button"
+                onMouseEnter={() => setPreviewId(preset.id)}
+                onFocus={() => setPreviewId(preset.id)}
                 onClick={() => {
                   onSelectPreset(cloneSpec(preset.spec), preset.name);
                   setQuery('');
                   setSelectedCategory('ALL');
                   onClose();
                 }}
-                className="text-left bg-slate-950/90 border border-slate-800 hover:border-cyan-500/60 rounded-xl p-3 space-y-1.5 transition-colors flex flex-col justify-between"
+                className={`text-left bg-slate-950/90 border rounded-xl p-3 space-y-1.5 transition-colors flex flex-col justify-between ${
+                  previewTarget?.id === preset.id
+                    ? 'border-cyan-500/60 bg-slate-900/80'
+                    : 'border-slate-800 hover:border-cyan-500/60'
+                }`}
               >
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">

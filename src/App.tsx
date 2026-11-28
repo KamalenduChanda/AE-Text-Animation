@@ -89,6 +89,7 @@ export const App: React.FC = () => {
   const [promptGenOpen, setPromptGenOpen] = useState(false);
   const [saveLibOpen, setSaveLibOpen] = useState(false);
   const [apiSettingsOpen, setApiSettingsOpen] = useState(false);
+  const [replayToken, setReplayToken] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
   // Refs updated directly by PreviewEngine at 60-120fps without React re-renders
@@ -218,6 +219,7 @@ export const App: React.FC = () => {
       };
     });
     setActiveTab('studio');
+    setReplayToken((n) => n + 1);
     showToast(`Loaded "${label}" into Studio`);
   };
 
@@ -346,6 +348,8 @@ export const App: React.FC = () => {
               headerOffscreenRef={headerOffscreenRef}
               onOpenPresets={() => setPresetsOpen(true)}
               onOpenPromptGen={() => setPromptGenOpen(true)}
+              replayToken={replayToken}
+              savedPresets={libraryEntries}
               customFonts={customFonts}
               onFontImported={handleFontImported}
             />

@@ -1,11 +1,25 @@
-import React from 'react';
-import { Sliders, Sparkles, Type, Wand2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Sliders,
+  Sparkles,
+  Type,
+  Wand2,
+} from 'lucide-react';
 import type {
   AnimationLayer,
   AnimationSpec,
   AnimatorTarget,
+  LibraryEntry,
 } from '../types/animation';
-import { BUILT_IN_PRESETS, cloneSpec } from '../engine/presets';
+import {
+  ALL_STYLE_PRESETS,
+  BUILT_IN_PRESETS,
+  STYLE_CATEGORIES,
+  cloneSpec,
+} from '../engine/presets';
 import {
   addEffectToLayer,
   scaleAnimationTiming,
@@ -22,6 +36,8 @@ interface SimpleControlsProps {
   onSwitchToPro: () => void;
   onOpenPresets?: () => void;
   onOpenPromptGen?: () => void;
+  onReplayPreview?: () => void;
+  savedPresets?: LibraryEntry[];
   customFonts?: CustomFontRecord[];
   onFontImported?: (record: CustomFontRecord) => void;
 }
@@ -51,12 +67,89 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
   onSwitchToPro,
   onOpenPresets,
   onOpenPromptGen,
+  onReplayPreview,
+  savedPresets = [],
   customFonts = [],
   onFontImported,
 }) => {
+  const [keepMyText, setKeepMyText] = useState(false);
+
   const textLayers = spec.layers.filter((l) => l.type === 'text');
   const activeTextLayer: AnimationLayer | undefined =
     textLayers.find((l) => l.id === selectedLayerId) ?? textLayers[0];
+
+  const allSwitchableStyles = useMemo(
+    () => [
+      ...BUILT_IN_PRESETS.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: 'Featured Classics',
+        spec: p.spec,
+      })),
+      ...ALL_STYLE_PRESETS.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        spec: p.spec,
+      })),
+      ...savedPresets.map((entry) => ({
+        id: `saved-${entry.id}`,
+        name: entry.name,
+        category: 'My Saved Presets',
+        spec: entry.spec,
+      })),
+    ],
+    [savedPresets]
+  );
+
+  const activeStyleIndex = useMemo(() => {
+    const idx = allSwitchableStyles.findIndex(
+      (s) => s.spec.composition.name === spec.composition.name
+    );
+    return idx >= 0 ? idx : 0;
+  }, [allSwitchableStyles, spec.composition.name]);
+
+  const activeStyleItem = allSwitchableStyles[activeStyleIndex];
+
+  const groupedStyles = useMemo(() => {
+    const order = [
+      ...(savedPresets.length > 0 ? ['My Saved Presets'] : []),
+      'Featured Classics',
+      ...STYLE_CATEGORIES,
+    ];
+    return order
+      .map((cat) => ({
+        category: cat,
+        items: allSwitchableStyles.filter((item) => item.category === cat),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [allSwitchableStyles, savedPresets.length]);
+
+  const applyPresetAndPreview = (presetSpec: AnimationSpec) => {
+    const cloned = cloneSpec(presetSpec);
+    if (keepMyText && activeTextLayer?.textStyle) {
+      const targetText = cloned.layers.find((l) => l.type === 'text');
+      if (targetText?.textStyle) {
+        targetText.textStyle = {
+          ...targetText.textStyle,
+          text: activeTextLayer.textStyle.text,
+          fontFamily: activeTextLayer.textStyle.fontFamily,
+        };
+      }
+    }
+    onUpdateSpec(cloned, true);
+    const firstText = cloned.layers.find((l) => l.type === 'text');
+    if (firstText) onSelectLayer(firstText.id);
+    onReplayPreview?.();
+  };
+
+  const stepStyle = (delta: number) => {
+    if (allSwitchableStyles.length === 0) return;
+    const nextIdx =
+      (activeStyleIndex + delta + allSwitchableStyles.length) %
+      allSwitchableStyles.length;
+    applyPresetAndPreview(allSwitchableStyles[nextIdx].spec);
+  };
 
   const primaryAnimator = activeTextLayer?.textAnimators[0];
 
@@ -144,12 +237,7 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => {
-                  const cloned = cloneSpec(preset.spec);
-                  onUpdateSpec(cloned, true);
-                  const firstText = cloned.layers.find((l) => l.type === 'text');
-                  if (firstText) onSelectLayer(firstText.id);
-                }}
+                onClick={() => applyPresetAndPreview(preset.spec)}
                 className={`text-left px-2.5 py-2 rounded-lg border transition-colors ${
                   isActive
                     ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
@@ -165,6 +253,83 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Switch & Auto-Preview any Animation Style */}
+        <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-slate-300">
+              Switch Style &amp; Live Preview
+            </span>
+            <label
+              className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer select-none"
+              title="Keep your current headline & font while switching animation styles"
+            >
+              <input
+                type="checkbox"
+                checked={keepMyText}
+                onChange={(e) => setKeepMyText(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>Keep text</span>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Previous animation style"
+              onClick={() => stepStyle(-1)}
+              className="p-1.5 rounded bg-slate-900 border border-slate-700 hover:border-cyan-500/60 text-slate-200 shrink-0"
+              title="Previous style & play preview"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <select
+              aria-label="Select animation style to preview"
+              value={activeStyleItem?.id ?? ''}
+              onChange={(e) => {
+                const chosen = allSwitchableStyles.find(
+                  (item) => item.id === e.target.value
+                );
+                if (chosen) applyPresetAndPreview(chosen.spec);
+              }}
+              className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-cyan-500/60 rounded px-2 py-1 text-[11px] text-slate-100 outline-none"
+            >
+              {groupedStyles.map((group) => (
+                <optgroup key={group.category} label={group.category}>
+                  {group.items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              aria-label="Next animation style"
+              onClick={() => stepStyle(1)}
+              className="p-1.5 rounded bg-slate-900 border border-slate-700 hover:border-cyan-500/60 text-slate-200 shrink-0"
+              title="Next style & play preview"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            {onReplayPreview && (
+              <button
+                type="button"
+                aria-label="Replay style preview"
+                onClick={onReplayPreview}
+                className="p-1.5 rounded bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 text-cyan-200 shrink-0"
+                title="Replay live preview from start"
+              >
+                <Play className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {onOpenPresets && (

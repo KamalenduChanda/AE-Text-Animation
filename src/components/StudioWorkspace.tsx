@@ -1,6 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Sliders, Sparkles } from 'lucide-react';
-import type { AnimationSpec, PreviewSettings } from '../types/animation';
+import type {
+  AnimationSpec,
+  LibraryEntry,
+  PreviewSettings,
+} from '../types/animation';
 import type { PreviewEngine } from '../engine/previewEngine';
 import { PreviewCanvas } from './PreviewCanvas';
 import { EffectControls } from './EffectControls';
@@ -18,6 +22,8 @@ interface StudioWorkspaceProps {
   headerOffscreenRef: React.RefObject<HTMLSpanElement | null>;
   onOpenPresets: () => void;
   onOpenPromptGen: () => void;
+  replayToken?: number;
+  savedPresets?: LibraryEntry[];
   customFonts: CustomFontRecord[];
   onFontImported: (rec: CustomFontRecord) => void;
 }
@@ -32,6 +38,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   headerOffscreenRef,
   onOpenPresets,
   onOpenPromptGen,
+  replayToken = 0,
+  savedPresets = [],
   customFonts,
   onFontImported,
 }) => {
@@ -41,6 +49,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
   const [controlMode, setControlMode] = useState<'simple' | 'pro'>('simple');
   const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [localReplay, setLocalReplay] = useState(0);
 
   const getCurrentTime = () => engineRef.current?.getTime() ?? 0;
 
@@ -95,6 +104,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               }}
               onOpenPresets={onOpenPresets}
               onOpenPromptGen={onOpenPromptGen}
+              onReplayPreview={() => setLocalReplay((n) => n + 1)}
+              savedPresets={savedPresets}
               customFonts={customFonts}
               onFontImported={onFontImported}
             />
@@ -123,6 +134,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             headerOffscreenRef={headerOffscreenRef}
             timelinePlayheadRef={timelinePlayheadRef}
             timelineTimecodeRef={timelineTimecodeRef}
+            replayToken={replayToken + localReplay}
           />
         </div>
 

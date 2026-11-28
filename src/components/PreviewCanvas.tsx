@@ -26,6 +26,7 @@ interface PreviewCanvasProps {
   timelinePlayheadRef?: React.RefObject<HTMLDivElement | null>;
   timelineTimecodeRef?: React.RefObject<HTMLSpanElement | null>;
   compact?: boolean;
+  replayToken?: number;
 }
 
 export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
@@ -38,6 +39,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   timelinePlayheadRef,
   timelineTimecodeRef,
   compact = false,
+  replayToken = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -125,6 +127,13 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   useEffect(() => {
     engineRef.current?.setSpec(spec);
   }, [spec]);
+
+  useEffect(() => {
+    if (replayToken > 0 && engineRef.current) {
+      engineRef.current.seek(0);
+      engineRef.current.play();
+    }
+  }, [replayToken]);
 
   useEffect(() => {
     engineRef.current?.setSettings(previewSettings);
