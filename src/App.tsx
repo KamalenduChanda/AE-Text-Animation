@@ -344,6 +344,7 @@ export const App: React.FC = () => {
               previewSettings={previewSettings}
               headerFpsRef={headerFpsRef}
               headerOffscreenRef={headerOffscreenRef}
+              onOpenPresets={() => setPresetsOpen(true)}
               onOpenPromptGen={() => setPromptGenOpen(true)}
               customFonts={customFonts}
               onFontImported={handleFontImported}

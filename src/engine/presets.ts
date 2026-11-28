@@ -694,3 +694,10 @@ export const BUILT_IN_PRESETS: BuiltInPreset[] = [
 export function cloneSpec(spec: AnimationSpec): AnimationSpec {
   return JSON.parse(JSON.stringify(spec)) as AnimationSpec;
 }
+
+export {
+  ALL_STYLE_PRESETS,
+  STYLE_CATEGORIES,
+  type StyleCategory,
+  type StylePreset,
+} from './styleCatalog';

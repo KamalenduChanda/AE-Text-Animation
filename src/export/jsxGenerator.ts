@@ -136,10 +136,14 @@ function buildAnimatorJsx(
   }
 
   const scale = animator.properties.find((p) => p.property === 'scale');
-  if (scale) {
-    const sv = exitPolarity ? scale.finalValue : scale.initialValue;
+  const scaleXProp = animator.properties.find((p) => p.property === 'scaleX');
+  const scaleYProp = animator.properties.find((p) => p.property === 'scaleY');
+  if (scale || scaleXProp || scaleYProp) {
+    const uniform = scale ? (exitPolarity ? scale.finalValue : scale.initialValue) : 100;
+    const sx = scaleXProp ? (exitPolarity ? scaleXProp.finalValue : scaleXProp.initialValue) : uniform;
+    const sy = scaleYProp ? (exitPolarity ? scaleYProp.finalValue : scaleYProp.initialValue) : uniform;
     lines.push(`    var sProp_${idx} = ${propsVar}.addProperty("ADBE Text Scale 3D");`);
-    lines.push(`    sProp_${idx}.setValue([${fmt(sv)}, ${fmt(sv)}, 100]);`);
+    lines.push(`    sProp_${idx}.setValue([${fmt(sx)}, ${fmt(sy)}, 100]);`);
   }
 
   const rot = animator.properties.find((p) => p.property === 'rotation');
@@ -147,6 +151,20 @@ function buildAnimatorJsx(
     const rv = exitPolarity ? rot.finalValue : rot.initialValue;
     lines.push(`    var rProp_${idx} = ${propsVar}.addProperty("ADBE Text Rotation");`);
     lines.push(`    rProp_${idx}.setValue(${fmt(rv)});`);
+  }
+
+  const skewXProp = animator.properties.find((p) => p.property === 'skewX');
+  if (skewXProp) {
+    const skv = exitPolarity ? skewXProp.finalValue : skewXProp.initialValue;
+    lines.push(`    var skProp_${idx} = ${propsVar}.addProperty("ADBE Text Skew");`);
+    lines.push(`    skProp_${idx}.setValue(${fmt(skv)});`);
+  }
+
+  const fwProp = animator.properties.find((p) => p.property === 'fontWeight');
+  if (fwProp) {
+    lines.push(
+      `    // Note: Font weight (${fmt(fwProp.initialValue)} -> ${fmt(fwProp.finalValue)}) requires variable font keyframes in AE.`
+    );
   }
 
   const op = animator.properties.find((p) => p.property === 'opacity');
@@ -230,8 +248,41 @@ function buildEffectsJsx(layerVar: string, effects: LayerEffectSpec[]): string[]
       );
       lines.push(`    fxGlow_${i}.property("ADBE Glo2-0002").setValue(${fmt(radius)});`);
       lines.push(`    fxGlow_${i}.property("ADBE Glo2-0003").setValue(${fmt(intensity)});`);
+    } else if (fx.type === 'lightSweep') {
+      lines.push(
+        `    var fxSweep_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("CC Light Sweep");`
+      );
+    } else if (fx.type === 'echoTrail') {
+      const copies = Number(fx.params.copies ?? 4);
+      const interval = -Number(fx.params.interval ?? 0.06);
+      lines.push(
+        `    var fxEcho_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Echo");`
+      );
+      lines.push(`    fxEcho_${i}.property("ADBE Echo-0001").setValue(${fmt(interval)});`);
+      lines.push(`    fxEcho_${i}.property("ADBE Echo-0002").setValue(${fmt(copies)});`);
+    } else if (fx.type === 'pixelate') {
+      const blocks = Math.max(8, Math.round(1920 / Math.max(4, Number(fx.params.maxBlock ?? 24))));
+      lines.push(
+        `    var fxMosaic_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Mosaic");`
+      );
+      lines.push(`    fxMosaic_${i}.property("ADBE Mosaic-0001").setValue(${blocks});`);
+      lines.push(`    fxMosaic_${i}.property("ADBE Mosaic-0002").setValue(${Math.round(blocks * 0.5625)});`);
+    } else if (fx.type === 'waveDistort') {
+      const amp = Number(fx.params.amplitude ?? 18);
+      lines.push(
+        `    var fxWave_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Wave Warp");`
+      );
+      lines.push(`    fxWave_${i}.property("ADBE Wave Warp-0002").setValue(${fmt(amp)});`);
+    } else if (fx.type === 'posterizeTime') {
+      const fps = Number(fx.params.fps ?? 6);
+      lines.push(
+        `    var fxPost_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Posterize Time");`
+      );
+      lines.push(`    fxPost_${i}.property("ADBE Posterize Time-0001").setValue(${fmt(fps)});`);
     } else if (fx.type === 'motionBlur') {
       hasMotionBlur = true;
+    } else {
+      lines.push(`    // Canvas procedural effect "${fx.type}" requires manual styling or third-party plugin in AE.`);
     }
   });
 

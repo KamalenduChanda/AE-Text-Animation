@@ -380,10 +380,14 @@ export function addAnimatorProperty(
     positionX: { init: -80, fin: 0 },
     positionY: { init: 60, fin: 0 },
     scale: { init: 30, fin: 100 },
+    scaleX: { init: 45, fin: 100 },
+    scaleY: { init: 25, fin: 100 },
     rotation: { init: -25, fin: 0 },
+    skewX: { init: -28, fin: 0 },
     opacity: { init: 0, fin: 100 },
     blur: { init: 14, fin: 0 },
     tracking: { init: 180, fin: 0 },
+    fontWeight: { init: 200, fin: 800 },
   };
   const d = defaults[property];
   return updateLayerInSpec(spec, layerId, (layer) => ({
@@ -422,6 +426,21 @@ export function addEffectToLayer(
     glow: { color: '#38bdf8', intensity: 0.7, radius: 26 },
     motionBlur: { shutterAngle: 180 },
     gradientOverlay: { startColor: '#f8fafc', endColor: '#38bdf8' },
+    rgbSplit: { offset: 12, pulse: 1 },
+    glitchSlice: { slices: 10, amount: 34 },
+    pixelate: { maxBlock: 28, duration: 1.6 },
+    crtScanlines: {},
+    extrude3d: { depth: 14, stepX: 1.4, stepY: 1.4, color: '#1e293b' },
+    waveDistort: { amplitude: 20, frequency: 0.03, speed: 4.0, settle: false },
+    lightSweep: { speed: 0.85, width: 0.18, color: 'rgba(255,255,255,0.85)' },
+    echoTrail: { copies: 4, interval: 0.08 },
+    posterizeTime: { fps: 6 },
+    particleDissolve: { count: 70, color: '#fb923c', windX: 140, windY: -65, duration: 2.2 },
+    strokeDraw: { startTime: 0.15, endTime: 1.8, strokeColor: '#f8fafc' },
+    marquee: { speed: 220, alternate: false },
+    orbitRing: { radius: 230, speed: 1.0 },
+    karaokeBox: { pillColor: '#38bdf8', activeTextColor: '#090d16' },
+    strobeInvert: { rate: 6 },
   };
 
   return updateLayerInSpec(spec, layerId, (layer) => {

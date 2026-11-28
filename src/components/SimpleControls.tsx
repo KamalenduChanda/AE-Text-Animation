@@ -20,6 +20,7 @@ interface SimpleControlsProps {
   onSelectLayer: (id: string) => void;
   onUpdateSpec: (next: AnimationSpec, recordHistory?: boolean) => void;
   onSwitchToPro: () => void;
+  onOpenPresets?: () => void;
   onOpenPromptGen?: () => void;
   customFonts?: CustomFontRecord[];
   onFontImported?: (record: CustomFontRecord) => void;
@@ -48,6 +49,7 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
   onSelectLayer,
   onUpdateSpec,
   onSwitchToPro,
+  onOpenPresets,
   onOpenPromptGen,
   customFonts = [],
   onFontImported,
@@ -164,6 +166,17 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
             );
           })}
         </div>
+
+        {onOpenPresets && (
+          <button
+            type="button"
+            onClick={onOpenPresets}
+            className="w-full py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>Browse All 102 Styles</span>
+          </button>
+        )}
       </section>
 
       {/* 2. Text Content & Font */}

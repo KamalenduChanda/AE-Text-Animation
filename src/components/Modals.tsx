@@ -1,13 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyRound,
   Loader2,
+  Search,
   Sparkles,
   Wand2,
   X,
 } from 'lucide-react';
 import type { AnimationSpec } from '../types/animation';
-import { BUILT_IN_PRESETS, cloneSpec } from '../engine/presets';
+import {
+  ALL_STYLE_PRESETS,
+  BUILT_IN_PRESETS,
+  STYLE_CATEGORIES,
+  cloneSpec,
+} from '../engine/presets';
 import { generateSpecFromPrompt } from '../services/geminiClient';
 import type { GeminiClientSettings } from '../storage/projectStorage';
 
@@ -16,15 +22,44 @@ export const PresetsModal: React.FC<{
   onClose: () => void;
   onSelectPreset: (spec: AnimationSpec, name: string) => void;
 }> = ({ open, onClose, onSelectPreset }) => {
+  const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+
+  const combinedList = useMemo(
+    () => [
+      ...ALL_STYLE_PRESETS,
+      ...BUILT_IN_PRESETS.map((p) => ({
+        ...p,
+        category: 'Featured Classics',
+      })),
+    ],
+    []
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return combinedList.filter((item) => {
+      const catOk =
+        selectedCategory === 'ALL' || item.category === selectedCategory;
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+      );
+    });
+  }, [combinedList, query, selectedCategory]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl">
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-[#0d111a] border border-slate-800 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[86vh]">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
             <h3 className="text-sm font-semibold text-slate-100">
-              Built-in Canonical Animation Presets
+              102 Modern Text Animation Styles ({filtered.length} shown)
             </h3>
           </div>
           <button
@@ -36,34 +71,109 @@ export const PresetsModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto">
-          {BUILT_IN_PRESETS.map((preset) => (
+        <div className="px-4 py-2.5 border-b border-slate-800/80 space-y-2 shrink-0 bg-slate-950/60">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search 102 styles (e.g. glitch, karaoke, 3D, neon, typewriter, liquid)..."
+              className="w-full bg-slate-900 border border-slate-800 focus:border-cyan-500/60 outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             <button
-              key={preset.id}
               type="button"
-              onClick={() => {
-                onSelectPreset(cloneSpec(preset.spec), preset.name);
-                onClose();
-              }}
-              className="text-left bg-slate-950/90 border border-slate-800 hover:border-cyan-500/60 rounded-xl p-3.5 space-y-1.5 transition-colors"
+              onClick={() => setSelectedCategory('ALL')}
+              className={`shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                selectedCategory === 'ALL'
+                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/45'
+                  : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+              }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-100">
-                  {preset.name}
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">
-                  {preset.category}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {preset.description}
-              </p>
-              <div className="text-[10px] font-mono text-slate-500 pt-1">
-                {preset.spec.layers.length} layer(s) • {preset.spec.composition.duration}s @{' '}
-                {preset.spec.composition.fps}fps
-              </div>
+              All ({combinedList.length})
             </button>
-          ))}
+            {STYLE_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  selectedCategory === cat
+                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/45'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('Featured Classics')}
+              className={`shrink-0 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                selectedCategory === 'Featured Classics'
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-500/45'
+                  : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+              }`}
+            >
+              Featured Classics (4)
+            </button>
+          </div>
+        </div>
+
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto flex-1">
+          {filtered.length === 0 ? (
+            <div className="col-span-full py-10 text-center space-y-2">
+              <p className="text-xs text-slate-400">
+                No styles match "{query}" in {selectedCategory === 'ALL' ? 'all categories' : selectedCategory}.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setSelectedCategory('ALL');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 text-xs font-medium hover:bg-cyan-500/30"
+              >
+                Show All {combinedList.length} Styles
+              </button>
+            </div>
+          ) : (
+            filtered.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  onSelectPreset(cloneSpec(preset.spec), preset.name);
+                  setQuery('');
+                  setSelectedCategory('ALL');
+                  onClose();
+                }}
+                className="text-left bg-slate-950/90 border border-slate-800 hover:border-cyan-500/60 rounded-xl p-3 space-y-1.5 transition-colors flex flex-col justify-between"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-100 leading-snug">
+                      {preset.name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
+                    {preset.description}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-1 pt-1">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-cyan-300 truncate max-w-[175px]">
+                    {preset.category}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                    {preset.spec.composition.duration}s
+                  </span>
+                </div>
+              </button>
+            ))
+          )}
         </div>
       </div>
     </div>

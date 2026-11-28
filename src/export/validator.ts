@@ -355,40 +355,70 @@ export function validateExport(
                 : 'Layer Motion Blur'
           }).`,
         });
-      } else if (fx.type === 'glow') {
+      } else if (fx.type === 'glow' || fx.type === 'lightSweep' || fx.type === 'echoTrail' || fx.type === 'pixelate' || fx.type === 'waveDistort' || fx.type === 'posterizeTime') {
+        const aeMap: Record<string, string> = {
+          glow: 'ADBE Glo2',
+          lightSweep: 'CC Light Sweep',
+          echoTrail: 'ADBE Echo',
+          pixelate: 'ADBE Mosaic',
+          waveDistort: 'ADBE Wave Warp',
+          posterizeTime: 'ADBE Posterize Time',
+        };
+        const aeName = aeMap[fx.type];
         checkedEffects.push({
-          effectType: 'glow',
+          effectType: fx.type,
           layerName: layer.name,
-          status: 'approximated',
-          note: 'Maps to ADBE Glo2 in AE; glow radius/intensity curve differs slightly from Canvas 2D shadow blur.',
+          status: fx.type === 'posterizeTime' ? 'supported' : 'approximated',
+          note: `Maps to AE "${aeName}"; adjust fine timing/radius inside After Effects Effect Controls.`,
         });
-        issues.push({
-          id: `fx-glow-${fx.id}`,
-          severity: 'warning',
-          category: 'effect',
-          message: `Glow effect on "${layer.name}" is approximated via AE "ADBE Glo2".`,
-          detail: 'You may want to fine-tune Glow Threshold and Glow Radius inside After Effects.',
-        });
-      } else if (fx.type === 'gradientOverlay') {
+        if (fx.type !== 'posterizeTime') {
+          issues.push({
+            id: `fx-approx-${fx.id}`,
+            severity: 'warning',
+            category: 'effect',
+            message: `Effect "${fx.type}" on "${layer.name}" is approximated via AE "${aeName}".`,
+            detail: `Fine-tune "${aeName}" parameters inside After Effects to match the Canvas preview.`,
+          });
+        }
+      } else {
         checkedEffects.push({
-          effectType: 'gradientOverlay',
+          effectType: fx.type,
           layerName: layer.name,
           status: 'unsupported',
-          note: 'Per-layer Gradient Overlay is rendered in Canvas 2D but not auto-built as an AE Layer Style by the JSX generator.',
+          note: `Procedural Canvas effect "${fx.type}" exports full layer geometry, while its visual overlay requires manual setup or plugins in AE.`,
         });
         issues.push({
-          id: `fx-grad-${fx.id}`,
+          id: `fx-proc-${fx.id}`,
           severity: 'warning',
           category: 'effect',
-          message: `Gradient Overlay on "${layer.name}" is not natively applied by the JSX script.`,
-          detail: 'Add Layer > Layer Styles > Gradient Overlay inside After Effects to replicate this gradient.',
+          message: `Effect "${fx.type}" on "${layer.name}" is Canvas-procedural and not auto-built in AE.`,
+          detail: 'Use Stock Video Export for pixel-exact output, or recreate this pass with AE masks/third-party plugins.',
         });
       }
+    }
+
+    if (layer.revealMask && layer.revealMask.type !== 'none') {
+      issues.push({
+        id: `mask-${layer.id}`,
+        severity: 'warning',
+        category: 'compatibility',
+        message: `Layer "${layer.name}" uses "${layer.revealMask.type}" reveal matte in Canvas.`,
+        detail: 'Add a Track Matte or Mask keyframe in After Effects to reproduce this reveal edge.',
+      });
     }
 
     // Check animator features with subtle AE behavior notes
     for (const anim of layer.textAnimators) {
       if (!anim.enabled) continue;
+      if (anim.textRevealMode && anim.textRevealMode !== 'none') {
+        issues.push({
+          id: `anim-reveal-${anim.id}`,
+          severity: 'warning',
+          category: 'compatibility',
+          message: `Animator "${anim.name}" uses procedural text mode "${anim.textRevealMode}".`,
+          detail: 'In After Effects, drive Source Text with an expression or export crisp Stock Video directly.',
+        });
+      }
       if (anim.target === 'whole' && anim.properties.length > 0) {
         issues.push({
           id: `anim-whole-${anim.id}`,

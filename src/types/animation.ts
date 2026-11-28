@@ -32,10 +32,35 @@ export type AnimatorPropertyKey =
   | 'positionX'
   | 'positionY'
   | 'scale'
+  | 'scaleX'
+  | 'scaleY'
   | 'rotation'
+  | 'skewX'
   | 'opacity'
   | 'blur'
-  | 'tracking';
+  | 'tracking'
+  | 'fontWeight';
+
+export type TextRevealMode =
+  | 'none'
+  | 'typewriterCursor'
+  | 'cipherScramble'
+  | 'odometerRoll'
+  | 'counterRoll'
+  | 'splitFlap'
+  | 'karaokeHighlight'
+  | 'ransomCollage'
+  | 'boilingLine';
+
+export type RevealMaskType =
+  | 'none'
+  | 'boxClip'
+  | 'splitCenter'
+  | 'tornEdge'
+  | 'spotlight'
+  | 'mirrorFloor'
+  | 'xrayScan'
+  | 'frostedWipe';
 
 export interface AnimatorPropertySpec {
   id: string;
@@ -65,6 +90,7 @@ export interface TextAnimatorSpec {
   stagger: number; // seconds per unit
   easing: EasingSpec;
   overshoot: number; // 0..1.5
+  textRevealMode?: TextRevealMode;
   properties: AnimatorPropertySpec[];
 }
 
@@ -80,7 +106,22 @@ export type EffectType =
   | 'dropShadow'
   | 'glow'
   | 'motionBlur'
-  | 'gradientOverlay';
+  | 'gradientOverlay'
+  | 'rgbSplit'
+  | 'glitchSlice'
+  | 'pixelate'
+  | 'crtScanlines'
+  | 'extrude3d'
+  | 'waveDistort'
+  | 'lightSweep'
+  | 'echoTrail'
+  | 'posterizeTime'
+  | 'particleDissolve'
+  | 'strokeDraw'
+  | 'marquee'
+  | 'orbitRing'
+  | 'karaokeBox'
+  | 'strobeInvert';
 
 export interface LayerEffectSpec {
   id: string;
@@ -137,6 +178,11 @@ export interface AnimationLayer {
   keyframes: Partial<Record<AnimatableProperty, Keyframe[]>>;
   textAnimators: TextAnimatorSpec[];
   effects: LayerEffectSpec[];
+  revealMask?: {
+    type: RevealMaskType;
+    startTime?: number;
+    endTime?: number;
+  };
 }
 
 export interface CompositionSettings {

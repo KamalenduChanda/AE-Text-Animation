@@ -49,6 +49,25 @@ export class RenderResourceCache {
   private stagingW = 0;
   private stagingH = 0;
   private stagingOffscreen = false;
+  private effectSurfaces = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
+
+  getEffectSurface(
+    key: string,
+    width: number,
+    height: number
+  ): HTMLCanvasElement | OffscreenCanvas | null {
+    const w = Math.max(1, Math.round(width));
+    const h = Math.max(1, Math.round(height));
+    const existing = this.effectSurfaces.get(key);
+    if (existing && existing.width === w && existing.height === h) {
+      return existing;
+    }
+    const created = createOffscreenSurface(w, h);
+    if (created) {
+      this.effectSurfaces.set(key, created);
+    }
+    return created;
+  }
 
   getStagingSurface(
     width: number,
@@ -179,5 +198,6 @@ export class RenderResourceCache {
     this.backgroundCacheKey = '';
     this.backgroundSurface = null;
     this.stagingSurface = null;
+    this.effectSurfaces.clear();
   }
 }

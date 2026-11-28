@@ -66,10 +66,14 @@ const ANIMATOR_PROPERTY_OPTIONS: Array<{ value: AnimatorPropertyKey; label: stri
   { value: 'positionX', label: 'Position X' },
   { value: 'positionY', label: 'Position Y' },
   { value: 'scale', label: 'Scale (%)' },
+  { value: 'scaleX', label: 'Scale X (%)' },
+  { value: 'scaleY', label: 'Scale Y (%)' },
   { value: 'rotation', label: 'Rotation (°)' },
+  { value: 'skewX', label: 'Skew X (°)' },
   { value: 'opacity', label: 'Opacity (%)' },
   { value: 'blur', label: 'Blur (px)' },
   { value: 'tracking', label: 'Tracking' },
+  { value: 'fontWeight', label: 'Font Weight' },
 ];
 
 export const EffectControls: React.FC<EffectControlsProps> = ({
@@ -1349,6 +1353,21 @@ export const EffectControls: React.FC<EffectControlsProps> = ({
                 <option value="glow">Glow</option>
                 <option value="motionBlur">Motion Blur</option>
                 <option value="gradientOverlay">Gradient Overlay</option>
+                <option value="rgbSplit">RGB Chromatic Split</option>
+                <option value="glitchSlice">Glitch Slice</option>
+                <option value="pixelate">Pixelate Mosaic</option>
+                <option value="crtScanlines">CRT Scanlines</option>
+                <option value="extrude3d">3D Extrusion</option>
+                <option value="waveDistort">Wave / Liquid Distort</option>
+                <option value="lightSweep">Light Sweep</option>
+                <option value="echoTrail">Echo Trail</option>
+                <option value="posterizeTime">Posterize Time (Low FPS)</option>
+                <option value="particleDissolve">Particle / Sand Dissolve</option>
+                <option value="strokeDraw">Stroke Draw-On</option>
+                <option value="marquee">Marquee Ticker</option>
+                <option value="orbitRing">Orbiting Ring</option>
+                <option value="karaokeBox">Karaoke Highlight Pill</option>
+                <option value="strobeInvert">Strobe Invert</option>
               </select>
             </div>
 

@@ -16,6 +16,7 @@ interface StudioWorkspaceProps {
   previewSettings: PreviewSettings;
   headerFpsRef: React.RefObject<HTMLSpanElement | null>;
   headerOffscreenRef: React.RefObject<HTMLSpanElement | null>;
+  onOpenPresets: () => void;
   onOpenPromptGen: () => void;
   customFonts: CustomFontRecord[];
   onFontImported: (rec: CustomFontRecord) => void;
@@ -29,6 +30,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   previewSettings,
   headerFpsRef,
   headerOffscreenRef,
+  onOpenPresets,
   onOpenPromptGen,
   customFonts,
   onFontImported,
@@ -91,6 +93,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 setControlMode('pro');
                 setTimelineExpanded(true);
               }}
+              onOpenPresets={onOpenPresets}
               onOpenPromptGen={onOpenPromptGen}
               customFonts={customFonts}
               onFontImported={onFontImported}

@@ -193,7 +193,10 @@ function buildTextAnimatorOffsetsCode(animator: TextAnimatorSpec): string {
   const posX = animator.properties.find((p) => p.property === 'positionX');
   const posY = animator.properties.find((p) => p.property === 'positionY');
   const scale = animator.properties.find((p) => p.property === 'scale');
+  const scaleXProp = animator.properties.find((p) => p.property === 'scaleX');
+  const scaleYProp = animator.properties.find((p) => p.property === 'scaleY');
   const rot = animator.properties.find((p) => p.property === 'rotation');
+  const skewXProp = animator.properties.find((p) => p.property === 'skewX');
   const opacity = animator.properties.find((p) => p.property === 'opacity');
   const tracking = animator.properties.find((p) => p.property === 'tracking');
   const blur = animator.properties.find((p) => p.property === 'blur');
@@ -202,37 +205,60 @@ function buildTextAnimatorOffsetsCode(animator: TextAnimatorSpec): string {
     `// Text Animator Properties for "${animator.name}"`,
     `// Set these static offset values inside Animator > Properties, driven by Expression Selector:`,
   ];
+  let emittedValue = false;
   if (posX || posY) {
     const dx = posX ? posX.initialValue - posX.finalValue : 0;
     const dy = posY ? posY.initialValue - posY.finalValue : 0;
     lines.push(`// Animator Position Offset: [${fmt(dx)}, ${fmt(dy)}]`);
     lines.push(`[${fmt(dx)}, ${fmt(dy)}];`);
+    emittedValue = true;
   }
-  if (scale) {
-    lines.push(`// Animator Scale Initial (%): [${fmt(scale.initialValue)}, ${fmt(scale.initialValue)}]`);
-    if (!posX && !posY) lines.push(`[${fmt(scale.initialValue)}, ${fmt(scale.initialValue)}];`);
+  if (scale || scaleXProp || scaleYProp) {
+    const u = scale ? scale.initialValue : 100;
+    const sx = scaleXProp ? scaleXProp.initialValue : u;
+    const sy = scaleYProp ? scaleYProp.initialValue : u;
+    lines.push(`// Animator Scale Initial (%): [${fmt(sx)}, ${fmt(sy)}]`);
+    if (!emittedValue) {
+      lines.push(`[${fmt(sx)}, ${fmt(sy)}];`);
+      emittedValue = true;
+    }
   }
   if (rot) {
     lines.push(`// Animator Rotation Offset (deg): ${fmt(rot.initialValue - rot.finalValue)}`);
-    if (!posX && !posY && !scale) lines.push(`${fmt(rot.initialValue - rot.finalValue)};`);
+    if (!emittedValue) {
+      lines.push(`${fmt(rot.initialValue - rot.finalValue)};`);
+      emittedValue = true;
+    }
+  }
+  if (skewXProp) {
+    lines.push(`// Animator Skew Initial (deg): ${fmt(skewXProp.initialValue - skewXProp.finalValue)}`);
+    if (!emittedValue) {
+      lines.push(`${fmt(skewXProp.initialValue - skewXProp.finalValue)};`);
+      emittedValue = true;
+    }
   }
   if (opacity) {
     lines.push(`// Animator Opacity (%): ${fmt(opacity.initialValue)}`);
-    if (!posX && !posY && !scale && !rot) lines.push(`${fmt(opacity.initialValue)};`);
+    if (!emittedValue) {
+      lines.push(`${fmt(opacity.initialValue)};`);
+      emittedValue = true;
+    }
   }
   if (tracking) {
     lines.push(`// Animator Tracking Amount: ${fmt(tracking.initialValue - tracking.finalValue)}`);
-    if (!posX && !posY && !scale && !rot && !opacity) {
+    if (!emittedValue) {
       lines.push(`${fmt(tracking.initialValue - tracking.finalValue)};`);
+      emittedValue = true;
     }
   }
   if (blur) {
     lines.push(`// Animator Blur (px): [${fmt(blur.initialValue)}, ${fmt(blur.initialValue)}]`);
-    if (!posX && !posY && !scale && !rot && !opacity && !tracking) {
+    if (!emittedValue) {
       lines.push(`[${fmt(blur.initialValue)}, ${fmt(blur.initialValue)}];`);
+      emittedValue = true;
     }
   }
-  if (lines.length === 2) {
+  if (!emittedValue) {
     lines.push(`[0, 0];`);
   }
   return lines.join('\n');
