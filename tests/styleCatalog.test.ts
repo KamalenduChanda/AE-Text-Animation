@@ -7,6 +7,11 @@ import { evaluateSpecAtTime } from '../src/engine/evaluator';
 import { generateJSX } from '../src/export/jsxGenerator';
 import { generateAllExpressions } from '../src/export/expressionGenerator';
 import { validateExport } from '../src/export/validator';
+import {
+  loadFavoriteStyleIds,
+  saveFavoriteStyleIds,
+  toggleFavoriteStyleId,
+} from '../src/storage/favoriteStorage';
 
 describe('102 Modern Text Animation Styles Catalog', () => {
   it('defines all 102 uniquely numbered styles across all 11 categories', () => {
@@ -110,5 +115,18 @@ describe('102 Modern Text Animation Styles Catalog', () => {
     );
     expect(rgbVal.fullyCompatible).toBe(false);
     expect(rgbVal.checkedEffects.some((e) => e.effectType === 'rgbSplit' && e.status === 'unsupported')).toBe(true);
+  });
+
+  it('toggles and persists favorite style IDs cleanly without duplicates', () => {
+    saveFavoriteStyleIds([]);
+    let favs = toggleFavoriteStyleId([], 'style-021');
+    expect(favs).toEqual(['style-021']);
+
+    favs = toggleFavoriteStyleId(favs, 'style-045');
+    expect(favs).toEqual(['style-045', 'style-021']);
+
+    favs = toggleFavoriteStyleId(favs, 'style-021');
+    expect(favs).toEqual(['style-045']);
+    expect(loadFavoriteStyleIds()).toEqual(['style-045']);
   });
 });

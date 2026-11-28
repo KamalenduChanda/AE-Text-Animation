@@ -5,6 +5,7 @@ import {
   Play,
   Sliders,
   Sparkles,
+  Star,
   Type,
   Wand2,
 } from 'lucide-react';
@@ -38,6 +39,8 @@ interface SimpleControlsProps {
   onOpenPromptGen?: () => void;
   onReplayPreview?: () => void;
   savedPresets?: LibraryEntry[];
+  favoriteIds?: string[];
+  onToggleFavorite?: (styleId: string) => void;
   customFonts?: CustomFontRecord[];
   onFontImported?: (record: CustomFontRecord) => void;
 }
@@ -69,10 +72,13 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
   onOpenPromptGen,
   onReplayPreview,
   savedPresets = [],
+  favoriteIds = [],
+  onToggleFavorite,
   customFonts = [],
   onFontImported,
 }) => {
   const [keepMyText, setKeepMyText] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
 
   const textLayers = spec.layers.filter((l) => l.type === 'text');
   const activeTextLayer: AnimationLayer | undefined =
@@ -102,14 +108,24 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
     [savedPresets]
   );
 
+  const visibleSwitchableStyles = useMemo(() => {
+    if (favoritesOnly && favoriteIds.length > 0) {
+      const favs = allSwitchableStyles.filter((s) =>
+        favoriteIds.includes(s.id)
+      );
+      if (favs.length > 0) return favs;
+    }
+    return allSwitchableStyles;
+  }, [allSwitchableStyles, favoritesOnly, favoriteIds]);
+
   const activeStyleIndex = useMemo(() => {
-    const idx = allSwitchableStyles.findIndex(
+    const idx = visibleSwitchableStyles.findIndex(
       (s) => s.spec.composition.name === spec.composition.name
     );
     return idx >= 0 ? idx : 0;
-  }, [allSwitchableStyles, spec.composition.name]);
+  }, [visibleSwitchableStyles, spec.composition.name]);
 
-  const activeStyleItem = allSwitchableStyles[activeStyleIndex];
+  const activeStyleItem = visibleSwitchableStyles[activeStyleIndex];
 
   const groupedStyles = useMemo(() => {
     const order = [
@@ -120,10 +136,10 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
     return order
       .map((cat) => ({
         category: cat,
-        items: allSwitchableStyles.filter((item) => item.category === cat),
+        items: visibleSwitchableStyles.filter((item) => item.category === cat),
       }))
       .filter((g) => g.items.length > 0);
-  }, [allSwitchableStyles, savedPresets.length]);
+  }, [visibleSwitchableStyles, savedPresets.length]);
 
   const applyPresetAndPreview = (presetSpec: AnimationSpec) => {
     const cloned = cloneSpec(presetSpec);
@@ -144,11 +160,11 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
   };
 
   const stepStyle = (delta: number) => {
-    if (allSwitchableStyles.length === 0) return;
+    if (visibleSwitchableStyles.length === 0) return;
     const nextIdx =
-      (activeStyleIndex + delta + allSwitchableStyles.length) %
-      allSwitchableStyles.length;
-    applyPresetAndPreview(allSwitchableStyles[nextIdx].spec);
+      (activeStyleIndex + delta + visibleSwitchableStyles.length) %
+      visibleSwitchableStyles.length;
+    applyPresetAndPreview(visibleSwitchableStyles[nextIdx].spec);
   };
 
   const primaryAnimator = activeTextLayer?.textAnimators[0];
@@ -257,22 +273,43 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
 
         {/* Switch & Auto-Preview any Animation Style */}
         <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-medium text-slate-300">
               Switch Style &amp; Live Preview
             </span>
-            <label
-              className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer select-none"
-              title="Keep your current headline & font while switching animation styles"
-            >
-              <input
-                type="checkbox"
-                checked={keepMyText}
-                onChange={(e) => setKeepMyText(e.target.checked)}
-                className="accent-cyan-400"
-              />
-              <span>Keep text</span>
-            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Filter favorites only"
+                disabled={favoriteIds.length === 0}
+                onClick={() => setFavoritesOnly((v) => !v)}
+                className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
+                  favoritesOnly && favoriteIds.length > 0
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-200 disabled:opacity-40'
+                }`}
+                title="Show only your starred favorite styles"
+              >
+                <Star
+                  className={`w-2.5 h-2.5 ${
+                    favoriteIds.length > 0 ? 'fill-amber-400 text-amber-400' : ''
+                  }`}
+                />
+                <span>Favorites ({favoriteIds.length})</span>
+              </button>
+              <label
+                className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer select-none"
+                title="Keep your current headline & font while switching animation styles"
+              >
+                <input
+                  type="checkbox"
+                  checked={keepMyText}
+                  onChange={(e) => setKeepMyText(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                <span>Keep text</span>
+              </label>
+            </div>
           </div>
 
           <div className="flex items-center gap-1">
@@ -290,7 +327,7 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
               aria-label="Select animation style to preview"
               value={activeStyleItem?.id ?? ''}
               onChange={(e) => {
-                const chosen = allSwitchableStyles.find(
+                const chosen = visibleSwitchableStyles.find(
                   (item) => item.id === e.target.value
                 );
                 if (chosen) applyPresetAndPreview(chosen.spec);
@@ -301,7 +338,7 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
                 <optgroup key={group.category} label={group.category}>
                   {group.items.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}
+                      {favoriteIds.includes(item.id) ? `★ ${item.name}` : item.name}
                     </option>
                   ))}
                 </optgroup>
@@ -317,6 +354,30 @@ export const SimpleControls: React.FC<SimpleControlsProps> = ({
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
+
+            {onToggleFavorite && activeStyleItem && (
+              <button
+                type="button"
+                aria-label="Toggle favorite style"
+                onClick={() => onToggleFavorite(activeStyleItem.id)}
+                className={`p-1.5 rounded border shrink-0 transition-colors ${
+                  favoriteIds.includes(activeStyleItem.id)
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
+                }`}
+                title={
+                  favoriteIds.includes(activeStyleItem.id)
+                    ? 'Remove from Favorites'
+                    : 'Add style to Favorites'
+                }
+              >
+                <Star
+                  className={`w-3.5 h-3.5 ${
+                    favoriteIds.includes(activeStyleItem.id) ? 'fill-amber-400' : ''
+                  }`}
+                />
+              </button>
+            )}
 
             {onReplayPreview && (
               <button

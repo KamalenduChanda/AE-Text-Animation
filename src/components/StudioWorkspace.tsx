@@ -24,6 +24,8 @@ interface StudioWorkspaceProps {
   onOpenPromptGen: () => void;
   replayToken?: number;
   savedPresets?: LibraryEntry[];
+  favoriteIds?: string[];
+  onToggleFavorite?: (styleId: string) => void;
   customFonts: CustomFontRecord[];
   onFontImported: (rec: CustomFontRecord) => void;
 }
@@ -40,6 +42,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   onOpenPromptGen,
   replayToken = 0,
   savedPresets = [],
+  favoriteIds = [],
+  onToggleFavorite,
   customFonts,
   onFontImported,
 }) => {
@@ -106,6 +110,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               onOpenPromptGen={onOpenPromptGen}
               onReplayPreview={() => setLocalReplay((n) => n + 1)}
               savedPresets={savedPresets}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={onToggleFavorite}
               customFonts={customFonts}
               onFontImported={onFontImported}
             />

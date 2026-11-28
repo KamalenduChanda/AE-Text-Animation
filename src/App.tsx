@@ -39,6 +39,10 @@ import {
   restoreSavedCustomFonts,
   type CustomFontRecord,
 } from './storage/fontStorage';
+import {
+  loadFavoriteStyleIds,
+  toggleFavoriteStyleId,
+} from './storage/favoriteStorage';
 import { HeaderBar, type WorkspaceTab } from './components/HeaderBar';
 import { StudioWorkspace } from './components/StudioWorkspace';
 import {
@@ -85,6 +89,9 @@ export const App: React.FC = () => {
 
   const [libraryEntries, setLibraryEntries] = useState<LibraryEntry[]>([]);
   const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
+    loadFavoriteStyleIds()
+  );
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [promptGenOpen, setPromptGenOpen] = useState(false);
   const [saveLibOpen, setSaveLibOpen] = useState(false);
@@ -223,6 +230,18 @@ export const App: React.FC = () => {
     showToast(`Loaded "${label}" into Studio`);
   };
 
+  const handleToggleFavoriteStyle = (styleId: string) => {
+    setFavoriteIds((prev) => {
+      const next = toggleFavoriteStyleId(prev, styleId);
+      showToast(
+        next.includes(styleId)
+          ? 'Added style to Favorites'
+          : 'Removed style from Favorites'
+      );
+      return next;
+    });
+  };
+
   const handleApplyReconstructed = (
     nextSpec: AnimationSpec,
     meta: ReferenceVideoMetadata
@@ -350,6 +369,8 @@ export const App: React.FC = () => {
               onOpenPromptGen={() => setPromptGenOpen(true)}
               replayToken={replayToken}
               savedPresets={libraryEntries}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={handleToggleFavoriteStyle}
               customFonts={customFonts}
               onFontImported={handleFontImported}
             />
@@ -484,6 +505,8 @@ export const App: React.FC = () => {
         onClose={() => setPresetsOpen(false)}
         onSelectPreset={handleApplyPresetOrPrompt}
         savedEntries={libraryEntries}
+        favoriteIds={favoriteIds}
+        onToggleFavorite={handleToggleFavoriteStyle}
       />
 
       <PromptGeneratorModal

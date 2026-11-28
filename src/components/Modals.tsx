@@ -5,6 +5,7 @@ import {
   Play,
   Search,
   Sparkles,
+  Star,
   Wand2,
   X,
 } from 'lucide-react';
@@ -79,7 +80,16 @@ export const PresetsModal: React.FC<{
   onClose: () => void;
   onSelectPreset: (spec: AnimationSpec, name: string) => void;
   savedEntries?: LibraryEntry[];
-}> = ({ open, onClose, onSelectPreset, savedEntries = [] }) => {
+  favoriteIds?: string[];
+  onToggleFavorite?: (styleId: string) => void;
+}> = ({
+  open,
+  onClose,
+  onSelectPreset,
+  savedEntries = [],
+  favoriteIds = [],
+  onToggleFavorite,
+}) => {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -108,7 +118,11 @@ export const PresetsModal: React.FC<{
     const q = query.trim().toLowerCase();
     return combinedList.filter((item) => {
       const catOk =
-        selectedCategory === 'ALL' || item.category === selectedCategory;
+        selectedCategory === 'ALL'
+          ? true
+          : selectedCategory === 'FAVORITES'
+            ? favoriteIds.includes(item.id)
+            : item.category === selectedCategory;
       if (!catOk) return false;
       if (!q) return true;
       return (
@@ -117,7 +131,7 @@ export const PresetsModal: React.FC<{
         item.category.toLowerCase().includes(q)
       );
     });
-  }, [combinedList, query, selectedCategory]);
+  }, [combinedList, query, selectedCategory, favoriteIds]);
 
   const previewTarget = useMemo(() => {
     if (previewId) {
@@ -170,6 +184,18 @@ export const PresetsModal: React.FC<{
               }`}
             >
               All ({combinedList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('FAVORITES')}
+              className={`shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                selectedCategory === 'FAVORITES'
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
+                  : 'bg-slate-900 text-amber-300 border-amber-500/30 hover:text-amber-200'
+              }`}
+            >
+              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+              <span>Favorites ({favoriteIds.length})</span>
             </button>
             {savedEntries.length > 0 && (
               <button
@@ -231,19 +257,44 @@ export const PresetsModal: React.FC<{
                 {previewTarget.description}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onSelectPreset(cloneSpec(previewTarget.spec), previewTarget.name);
-                setQuery('');
-                setSelectedCategory('ALL');
-                onClose();
-              }}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs"
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Use Style</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  aria-label="Favorite previewed style"
+                  onClick={() => onToggleFavorite(previewTarget.id)}
+                  className={`p-1.5 rounded-lg border transition-colors ${
+                    favoriteIds.includes(previewTarget.id)
+                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300'
+                  }`}
+                  title={
+                    favoriteIds.includes(previewTarget.id)
+                      ? 'Remove from Favorites'
+                      : 'Add to Favorites'
+                  }
+                >
+                  <Star
+                    className={`w-3.5 h-3.5 ${
+                      favoriteIds.includes(previewTarget.id) ? 'fill-amber-400' : ''
+                    }`}
+                  />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPreset(cloneSpec(previewTarget.spec), previewTarget.name);
+                  setQuery('');
+                  setSelectedCategory('ALL');
+                  onClose();
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Use Style</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -251,7 +302,9 @@ export const PresetsModal: React.FC<{
           {filtered.length === 0 ? (
             <div className="col-span-full py-10 text-center space-y-2">
               <p className="text-xs text-slate-400">
-                No styles match "{query}" in {selectedCategory === 'ALL' ? 'all categories' : selectedCategory}.
+                {selectedCategory === 'FAVORITES' && favoriteIds.length === 0
+                  ? 'No favorite styles yet. Click the star icon on any style to add it to Favorites.'
+                  : `No styles match "${query}" in ${selectedCategory === 'ALL' ? 'all categories' : selectedCategory}.`}
               </p>
               <button
                 type="button"
@@ -265,44 +318,71 @@ export const PresetsModal: React.FC<{
               </button>
             </div>
           ) : (
-            filtered.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onMouseEnter={() => setPreviewId(preset.id)}
-                onFocus={() => setPreviewId(preset.id)}
-                onClick={() => {
-                  onSelectPreset(cloneSpec(preset.spec), preset.name);
-                  setQuery('');
-                  setSelectedCategory('ALL');
-                  onClose();
-                }}
-                className={`text-left bg-slate-950/90 border rounded-xl p-3 space-y-1.5 transition-colors flex flex-col justify-between ${
-                  previewTarget?.id === preset.id
-                    ? 'border-cyan-500/60 bg-slate-900/80'
-                    : 'border-slate-800 hover:border-cyan-500/60'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-100 leading-snug">
-                      {preset.name}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
-                    {preset.description}
-                  </p>
+            filtered.map((preset) => {
+              const isFav = favoriteIds.includes(preset.id);
+              return (
+                <div
+                  key={preset.id}
+                  onMouseEnter={() => setPreviewId(preset.id)}
+                  onFocus={() => setPreviewId(preset.id)}
+                  className={`relative bg-slate-950/90 border rounded-xl transition-colors flex flex-col justify-between ${
+                    previewTarget?.id === preset.id
+                      ? 'border-cyan-500/60 bg-slate-900/80'
+                      : 'border-slate-800 hover:border-cyan-500/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectPreset(cloneSpec(preset.spec), preset.name);
+                      setQuery('');
+                      setSelectedCategory('ALL');
+                      onClose();
+                    }}
+                    className="w-full h-full text-left p-3 pr-9 space-y-1.5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100 leading-snug">
+                          {preset.name}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
+                        {preset.description}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 pt-1">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-cyan-300 truncate max-w-[175px]">
+                        {preset.category}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                        {preset.spec.composition.duration}s
+                      </span>
+                    </div>
+                  </button>
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      aria-label={`Favorite ${preset.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(preset.id);
+                      }}
+                      className={`absolute top-2.5 right-2.5 p-1 rounded hover:bg-slate-800 transition-colors ${
+                        isFav
+                          ? 'text-amber-400'
+                          : 'text-slate-600 hover:text-amber-300'
+                      }`}
+                      title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+                    >
+                      <Star
+                        className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400' : ''}`}
+                      />
+                    </button>
+                  )}
                 </div>
-                <div className="flex items-center justify-between gap-1 pt-1">
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-cyan-300 truncate max-w-[175px]">
-                    {preset.category}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                    {preset.spec.composition.duration}s
-                  </span>
-                </div>
-              </button>
-            ))
+              );
+            })
           )}
         </div>
       </div>
