@@ -78,7 +78,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
     'comp' | '1080p' | '720p' | 'vertical' | 'square'
   >('comp');
   const [videoFps, setVideoFps] = useState<30 | 60>(60);
-  const [videoFormat, setVideoFormat] = useState<VideoFormatChoice>('webm');
+  const [videoFormat, setVideoFormat] = useState<VideoFormatChoice>('mp4');
   const [videoExporting, setVideoExporting] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoStatusLabel, setVideoStatusLabel] = useState('');
@@ -448,7 +448,10 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                 <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setVideoBgMode('composition')}
+                    onClick={() => {
+                      setVideoBgMode('composition');
+                      if (videoFormat === 'png-sequence') setVideoFormat('mp4');
+                    }}
                     className={`py-1.5 rounded font-medium ${
                       videoBgMode === 'composition'
                         ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
@@ -459,7 +462,10 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setVideoBgMode('solid')}
+                    onClick={() => {
+                      setVideoBgMode('solid');
+                      if (videoFormat === 'png-sequence') setVideoFormat('mp4');
+                    }}
                     className={`py-1.5 rounded font-medium ${
                       videoBgMode === 'solid'
                         ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
@@ -470,7 +476,10 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setVideoBgMode('transparent')}
+                    onClick={() => {
+                      setVideoBgMode('transparent');
+                      if (videoFormat === 'mp4') setVideoFormat('png-sequence');
+                    }}
                     className={`py-1.5 rounded font-medium ${
                       videoBgMode === 'transparent'
                         ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
@@ -513,7 +522,7 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
 
                 {videoBgMode === 'transparent' && (
                   <p className="text-[11px] text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/25 rounded-lg p-2">
-                    Transparent exports use WebM (VP9/VP8 alpha) so you can overlay the text directly over any footage.
+                    Transparent exports default to <strong>PNG Sequence (.zip)</strong> with full RGBA alpha—supported natively in both <strong>After Effects</strong> and <strong>Premiere Pro</strong> with zero plugins.
                   </p>
                 )}
               </div>
@@ -569,8 +578,11 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                     }
                     className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs"
                   >
-                    <option value="webm">WebM (Best + Alpha)</option>
-                    <option value="mp4">MP4 (If Browser Supports)</option>
+                    <option value="mp4">MP4 (H.264 — AE &amp; Premiere Pro)</option>
+                    <option value="png-sequence">
+                      PNG Sequence (.zip — AE / Premiere Alpha)
+                    </option>
+                    <option value="webm">WebM (Web / OBS — Plugin in AE)</option>
                   </select>
                 </label>
               </div>
@@ -632,7 +644,11 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                 {videoResult && (
                   <a
                     href={videoResult.url}
-                    download={`${safeFileBase}.${videoResult.meta.extension}`}
+                    download={
+                      videoResult.meta.extension === 'zip'
+                        ? `${safeFileBase}_png_sequence.zip`
+                        : `${safeFileBase}.${videoResult.meta.extension}`
+                    }
                     className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -648,28 +664,43 @@ export const ExportWorkspace: React.FC<ExportWorkspaceProps> = ({
                 <div className="flex-1 min-h-[260px] border border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center text-center p-6 text-xs text-slate-400">
                   <Film className="w-10 h-10 text-slate-600 mb-2" />
                   <p>
-                    Click <strong>Render Stock Video</strong> on the left to generate a downloadable video clip with your selected background color or transparency.
+                    Click <strong>Render Stock Video</strong> on the left to generate an Adobe-compatible <strong>MP4 (H.264)</strong> or <strong>PNG Sequence (.zip)</strong> with Alpha.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <div
-                    className="rounded-lg overflow-hidden border border-slate-800 aspect-video bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px]"
-                  >
-                    <video
-                      src={videoResult.url}
-                      controls
-                      loop
-                      autoPlay
-                      muted
-                      className="w-full h-full object-contain"
-                    />
+                  <div className="rounded-lg overflow-hidden border border-slate-800 aspect-video bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] flex items-center justify-center">
+                    {videoResult.meta.extension === 'zip' ? (
+                      videoResult.meta.previewPosterUrl ? (
+                        <img
+                          src={videoResult.meta.previewPosterUrl}
+                          alt="PNG sequence sample frame"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-300">
+                          PNG Sequence ready ({videoResult.meta.frameCount} frames)
+                        </span>
+                      )
+                    ) : (
+                      <video
+                        src={videoResult.url}
+                        controls
+                        loop
+                        autoPlay
+                        muted
+                        className="w-full h-full object-contain"
+                      />
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-400 flex items-center justify-between flex-wrap gap-2">
                     <span className="font-mono">
                       {videoResult.meta.width}×{videoResult.meta.height} @{' '}
-                      {videoResult.meta.fps}fps • {videoResult.meta.duration}s •{' '}
-                      {videoResult.meta.hasAlpha ? 'Transparent Alpha' : 'Opaque'}
+                      {videoResult.meta.fps}fps • {videoResult.meta.duration}s
+                      {videoResult.meta.frameCount
+                        ? ` • ${videoResult.meta.frameCount} frames`
+                        : ''}{' '}
+                      • {videoResult.meta.hasAlpha ? 'Transparent Alpha' : 'Opaque'}
                     </span>
                     {videoResult.meta.note && (
                       <span className="text-amber-300">{videoResult.meta.note}</span>

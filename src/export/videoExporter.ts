@@ -1,9 +1,11 @@
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AnimationSpec } from '../types/animation';
 import { renderSpecToCanvas } from '../engine/canvasRenderer';
 import { RenderResourceCache } from '../engine/resourceCache';
+import { buildZipBlob, type ZipFileEntry } from './zipBuilder';
 
 export type VideoBackgroundMode = 'composition' | 'solid' | 'transparent';
-export type VideoFormatChoice = 'webm' | 'mp4';
+export type VideoFormatChoice = 'mp4' | 'png-sequence' | 'webm';
 
 export interface StockVideoExportOptions {
   width: number;
@@ -19,17 +21,19 @@ export interface StockVideoExportOptions {
 export interface StockVideoExportResult {
   blob: Blob;
   mimeType: string;
-  extension: 'webm' | 'mp4';
+  extension: 'webm' | 'mp4' | 'zip';
   width: number;
   height: number;
   fps: number;
   duration: number;
   hasAlpha: boolean;
+  frameCount?: number;
+  previewPosterUrl?: string;
   note?: string;
 }
 
 export function pickSupportedVideoMime(
-  preferredFormat: VideoFormatChoice,
+  preferredFormat: 'webm' | 'mp4',
   requireAlpha: boolean
 ): { mimeType: string; extension: 'webm' | 'mp4'; note?: string } {
   if (typeof MediaRecorder === 'undefined') {
@@ -79,6 +83,250 @@ export function pickSupportedVideoMime(
   return { mimeType: '', extension: 'webm', note };
 }
 
+function buildExportSpec(
+  spec: AnimationSpec,
+  options: StockVideoExportOptions
+): AnimationSpec {
+  if (options.backgroundMode !== 'solid') return spec;
+  return {
+    ...spec,
+    composition: {
+      ...spec.composition,
+      backgroundColor: options.customBackgroundColor || '#000000',
+      backgroundGradient: undefined,
+    },
+  };
+}
+
+function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Failed to encode PNG frame.'));
+          return;
+        }
+        void blob
+          .arrayBuffer()
+          .then((buf) => resolve(new Uint8Array(buf)))
+          .catch(reject);
+      },
+      'image/png'
+    );
+  });
+}
+
+async function pickSupportedAvcCodec(
+  width: number,
+  height: number,
+  fps: number,
+  bitrate: number
+): Promise<string | null> {
+  if (typeof VideoEncoder === 'undefined') return null;
+  const candidates = ['avc1.4d002a', 'avc1.640028', 'avc1.42E01F', 'avc1.42001E'];
+  for (const codec of candidates) {
+    try {
+      const check = await VideoEncoder.isConfigSupported({
+        codec,
+        width,
+        height,
+        bitrate,
+        framerate: fps,
+      });
+      if (check.supported) return codec;
+    } catch {
+      // Try next H.264 profile
+    }
+  }
+  return null;
+}
+
+async function exportPngSequenceArchive(
+  exportSpec: AnimationSpec,
+  width: number,
+  height: number,
+  fps: 30 | 60,
+  duration: number,
+  transparentBg: boolean,
+  options: StockVideoExportOptions,
+  note?: string
+): Promise<StockVideoExportResult> {
+  const totalFrames = Math.max(1, Math.ceil(duration * fps));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const cache = new RenderResourceCache();
+  const entries: ZipFileEntry[] = [];
+  let previewPosterUrl = '';
+  const midFrame = Math.floor(totalFrames * 0.45);
+
+  try {
+    for (let i = 0; i < totalFrames; i++) {
+      if (options.signal?.aborted) {
+        throw new Error('Video export cancelled.');
+      }
+      const t = Math.min(duration, i / fps);
+      renderSpecToCanvas(
+        canvas,
+        exportSpec,
+        t,
+        {
+          renderWidth: width,
+          renderHeight: height,
+          useOffscreenCanvas: false,
+          transparentBackground: transparentBg,
+        },
+        cache
+      );
+      if (i === midFrame) {
+        previewPosterUrl = canvas.toDataURL('image/png');
+      }
+      const pngBytes = await canvasToPngBytes(canvas);
+      const padded = String(i).padStart(4, '0');
+      entries.push({ name: `frame_${padded}.png`, data: pngBytes });
+      options.onProgress?.(
+        Math.min(97, Math.round(((i + 1) / totalFrames) * 95)),
+        `Encoding PNG frame ${i + 1} / ${totalFrames}`
+      );
+    }
+  } finally {
+    cache.clear();
+  }
+
+  options.onProgress?.(98, 'Packaging PNG Sequence (.zip)...');
+  const blob = buildZipBlob(entries);
+  options.onProgress?.(100, 'PNG Sequence ready for After Effects & Premiere Pro');
+
+  return {
+    blob,
+    mimeType: 'application/zip',
+    extension: 'zip',
+    width,
+    height,
+    fps,
+    duration,
+    hasAlpha: transparentBg,
+    frameCount: totalFrames,
+    previewPosterUrl,
+    note:
+      note ??
+      'Extract this ZIP and import frame_0000.png with "PNG Sequence" checked in After Effects or Premiere Pro for full lossless alpha transparency.',
+  };
+}
+
+async function exportH264Mp4Muxed(
+  exportSpec: AnimationSpec,
+  rawWidth: number,
+  rawHeight: number,
+  fps: 30 | 60,
+  duration: number,
+  options: StockVideoExportOptions
+): Promise<StockVideoExportResult> {
+  // H.264 requires even pixel dimensions
+  const width = Math.max(128, rawWidth & ~1);
+  const height = Math.max(128, rawHeight & ~1);
+  const bitrate = width >= 1920 ? 14_000_000 : 8_000_000;
+  const codec = await pickSupportedAvcCodec(width, height, fps, bitrate);
+  if (!codec || typeof VideoFrame === 'undefined') {
+    throw new Error('WEBCODECS_H264_UNAVAILABLE');
+  }
+
+  const totalFrames = Math.max(1, Math.ceil(duration * fps));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const cache = new RenderResourceCache();
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: 'avc', width, height },
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
+  });
+
+  let encodeError: Error | null = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      muxer.addVideoChunk(chunk, meta);
+    },
+    error: (err) => {
+      encodeError = err instanceof Error ? err : new Error(String(err));
+    },
+  });
+
+  encoder.configure({
+    codec,
+    width,
+    height,
+    bitrate,
+    framerate: fps,
+    avc: { format: 'avc' },
+  });
+
+  const frameDurationUs = Math.round(1_000_000 / fps);
+
+  try {
+    for (let i = 0; i < totalFrames; i++) {
+      if (options.signal?.aborted) {
+        throw new Error('Video export cancelled.');
+      }
+      if (encodeError) throw encodeError;
+
+      const t = Math.min(duration, i / fps);
+      renderSpecToCanvas(
+        canvas,
+        exportSpec,
+        t,
+        {
+          renderWidth: width,
+          renderHeight: height,
+          useOffscreenCanvas: false,
+          transparentBackground: false,
+        },
+        cache
+      );
+
+      const frame = new VideoFrame(canvas, {
+        timestamp: i * frameDurationUs,
+        duration: frameDurationUs,
+      });
+      encoder.encode(frame, { keyFrame: i % fps === 0 });
+      frame.close();
+
+      if (encoder.encodeQueueSize > 8) {
+        await new Promise((r) => setTimeout(r, 4));
+      }
+
+      options.onProgress?.(
+        Math.min(97, Math.round(((i + 1) / totalFrames) * 96)),
+        `Encoding H.264 frame ${i + 1} / ${totalFrames}`
+      );
+    }
+
+    await encoder.flush();
+    if (encodeError) throw encodeError;
+    muxer.finalize();
+  } finally {
+    if (encoder.state !== 'closed') encoder.close();
+    cache.clear();
+  }
+
+  options.onProgress?.(100, 'Standard H.264 MP4 ready for Premiere Pro & After Effects');
+
+  return {
+    blob: new Blob([target.buffer], { type: 'video/mp4' }),
+    mimeType: 'video/mp4',
+    extension: 'mp4',
+    width,
+    height,
+    fps,
+    duration,
+    hasAlpha: false,
+    frameCount: totalFrames,
+  };
+}
+
 export async function exportSpecToStockVideo(
   spec: AnimationSpec,
   options: StockVideoExportOptions
@@ -87,32 +335,62 @@ export async function exportSpecToStockVideo(
   const height = Math.max(128, Math.round(options.height));
   const fps = options.fps;
   const duration = Math.max(0.5, spec.composition.duration);
-  const totalFrames = Math.max(1, Math.ceil(duration * fps));
   const transparentBg = options.backgroundMode === 'transparent';
+  const exportSpec = buildExportSpec(spec, options);
 
+  if (options.format === 'png-sequence') {
+    return exportPngSequenceArchive(
+      exportSpec,
+      width,
+      height,
+      fps,
+      duration,
+      transparentBg,
+      options
+    );
+  }
+
+  if (options.format === 'mp4') {
+    if (transparentBg) {
+      return exportPngSequenceArchive(
+        exportSpec,
+        width,
+        height,
+        fps,
+        duration,
+        true,
+        options,
+        'Standard MP4 (H.264) does not carry alpha transparency; exported a lossless PNG Sequence (.zip) with Alpha that imports natively into After Effects & Premiere Pro.'
+      );
+    }
+    try {
+      return await exportH264Mp4Muxed(
+        exportSpec,
+        width,
+        height,
+        fps,
+        duration,
+        options
+      );
+    } catch (err) {
+      if (err instanceof Error && err.message !== 'WEBCODECS_H264_UNAVAILABLE') {
+        throw err;
+      }
+    }
+  }
+
+  const totalFrames = Math.max(1, Math.ceil(duration * fps));
+  const preferredRec: 'webm' | 'mp4' = options.format === 'mp4' ? 'mp4' : 'webm';
   const { mimeType, extension, note } = pickSupportedVideoMime(
-    options.format,
+    preferredRec,
     transparentBg
   );
-
-  const exportSpec: AnimationSpec =
-    options.backgroundMode === 'solid'
-      ? {
-          ...spec,
-          composition: {
-            ...spec.composition,
-            backgroundColor: options.customBackgroundColor || '#000000',
-            backgroundGradient: undefined,
-          },
-        }
-      : spec;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const cache = new RenderResourceCache();
 
-  // Render initial frame cleanly before starting capture
   renderSpecToCanvas(
     canvas,
     exportSpec,
@@ -180,7 +458,6 @@ export async function exportSpecToStockVideo(
         `Rendering frame ${i} / ${totalFrames} (${t.toFixed(2)}s)`
       );
 
-      // Pace frames accurately at target FPS so MediaRecorder timestamps match composition duration
       const targetPerf = startPerf + (i + 1) * frameIntervalMs;
       const waitMs = Math.max(0, targetPerf - performance.now());
       await new Promise((r) => setTimeout(r, waitMs));
@@ -210,6 +487,10 @@ export async function exportSpecToStockVideo(
     fps,
     duration,
     hasAlpha: transparentBg && extension === 'webm',
-    note,
+    note:
+      extension === 'webm'
+        ? note ??
+          'Note: WebM requires the free fnord WebM plug-in in After Effects & Premiere Pro; use MP4 (H.264) or PNG Sequence (.zip) for plugin-free Adobe import.'
+        : note,
   };
 }

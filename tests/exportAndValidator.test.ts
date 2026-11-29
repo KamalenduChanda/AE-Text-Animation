@@ -91,4 +91,158 @@ describe('Universal Export System & Validation', () => {
     expect(issues.length).toBeGreaterThanOrEqual(2);
     expect(issues.every((i) => i.severity === 'error')).toBe(true);
   });
+
+  it('executes generated JSX cleanly against strict After Effects ExtendScript API semantics', () => {
+    const alerts: string[] = [];
+    const makeProp = (valueType: string) => {
+      const keys: Array<{ t: number; v: unknown }> = [];
+      return {
+        propertyValueType: valueType,
+        numKeys: 0,
+        expression: '',
+        setValue: () => {},
+        setValueAtTime(t: number, v: unknown) {
+          keys.push({ t, v });
+          this.numKeys = keys.length;
+        },
+        setTemporalEaseAtKey(_idx: number, ein: unknown[], eout: unknown[]) {
+          if (valueType === 'ThreeD' && (ein.length !== 3 || eout.length !== 3)) {
+            throw new Error(`Expected 3 ease values for Scale, got ${ein.length}`);
+          }
+        },
+      };
+    };
+
+    const makeLayer = () => {
+      let locked = false;
+      const assertUnlocked = () => {
+        if (locked) throw new Error('Cannot modify a locked layer');
+      };
+      const fxParade = {
+        addProperty(matchName: string) {
+          assertUnlocked();
+          return {
+            property: (sub: string) => makeProp(sub.includes('0001') ? 'TwoD' : 'OneD'),
+            matchName,
+          };
+        },
+      };
+      const makeSelectorGroup = () => ({
+        addProperty(mn: string) {
+          if (mn !== 'ADBE Text Expressible Selector') {
+            throw new Error(`Unexpected selector: ${mn}`);
+          }
+          return {
+            property(sub: string) {
+              if (sub === 'ADBE Text Expressible Based On') {
+                throw new Error('Removed invalid matchName ADBE Text Expressible Based On');
+              }
+              if (sub === 'ADBE Text Range Type2' || sub === 'ADBE Text Expressible Amount') {
+                return makeProp('OneD');
+              }
+              return null;
+            },
+          };
+        },
+      });
+      const animPropsGroup = {
+        addProperty: () => makeProp('ThreeD'),
+      };
+      const animatorsGroup = {
+        addProperty: () => ({
+          name: '',
+          enabled: true,
+          property(sub: string) {
+            if (sub === 'ADBE Text Animator Properties') return animPropsGroup;
+            if (sub === 'ADBE Text Selectors') return makeSelectorGroup();
+            return null;
+          },
+        }),
+      };
+      const textDoc = {
+        fontSize: 60,
+        fillColor: [1, 1, 1],
+        applyFill: true,
+        applyStroke: false,
+        strokeColor: [0, 0, 0],
+        strokeWidth: 0,
+        justification: 0,
+        tracking: 0,
+        leading: 60,
+        font: 'Arial',
+      };
+      const sourceTextProp = {
+        value: textDoc,
+        setValue: () => assertUnlocked(),
+      };
+      return {
+        name: '',
+        enabled: true,
+        inPoint: 0,
+        outPoint: 4,
+        motionBlur: false,
+        get locked() {
+          return locked;
+        },
+        set locked(v: boolean) {
+          locked = v;
+        },
+        sourceRectAtTime: () => ({ left: -100, top: -30, width: 200, height: 60 }),
+        property(name: string) {
+          if (name === 'ADBE Effect Parade') return fxParade;
+          if (name === 'ADBE Text Properties') {
+            return {
+              property: (p: string) =>
+                p === 'ADBE Text Animators' ? animatorsGroup : null,
+            };
+          }
+          if (name === 'Source Text') return sourceTextProp;
+          if (name === 'Scale') return makeProp('ThreeD');
+          if (name === 'Position' || name === 'Anchor Point') return makeProp('ThreeD_SPATIAL');
+          if (name === 'ADBE Root Vectors Group') {
+            return {
+              addProperty: () => ({
+                property: () => ({
+                  addProperty: () => ({ property: () => makeProp('TwoD') }),
+                }),
+              }),
+            };
+          }
+          return makeProp('OneD');
+        },
+      };
+    };
+
+    const mockComp = {
+      bgColor: [0, 0, 0],
+      motionBlur: false,
+      openInViewer: () => {},
+      layers: {
+        addSolid: () => makeLayer(),
+        addText: () => makeLayer(),
+        addShape: () => makeLayer(),
+      },
+    };
+    const mockApp = {
+      project: { items: { addComp: () => mockComp } },
+      newProject: () => {},
+      beginUndoGroup: () => {},
+      endUndoGroup: () => {},
+    };
+    const mockGlobals = {
+      app: mockApp,
+      alert: (msg: string) => alerts.push(msg),
+      ParagraphJustification: { LEFT_JUSTIFY: 0, RIGHT_JUSTIFY: 1, CENTER_JUSTIFY: 2 },
+      PropertyValueType: { ThreeD: 'ThreeD', TwoD: 'TwoD', ThreeD_SPATIAL: 'ThreeD_SPATIAL' },
+      KeyframeEase: function (_spd: number, _inf: number) {},
+    };
+
+    const jsx = generateJSX(BUILT_IN_PRESETS[0].spec);
+    expect(jsx).not.toContain('ADBE Text Expressible Based On');
+    expect(jsx).toContain('ADBE Text Range Type2');
+
+    const fn = new Function(...Object.keys(mockGlobals), jsx);
+    fn(...Object.values(mockGlobals));
+    expect(alerts).toEqual([]);
+  });
 });

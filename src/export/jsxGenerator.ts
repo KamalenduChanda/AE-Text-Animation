@@ -37,7 +37,9 @@ function fmt(n: number): string {
 }
 
 function es3String(s: string): string {
-  return JSON.stringify(s);
+  return JSON.stringify(s).replace(/[\u007f-\uffff]/g, (ch) => {
+    return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+  });
 }
 
 function mapFontPostScriptHint(family: string, weight: number): string {
@@ -60,11 +62,8 @@ function build1DKeyframesJsx(
     const kf = sorted[i];
     lines.push(`    ${propExpr}.setValueAtTime(${fmt(kf.time)}, ${fmt(kf.value)});`);
   }
-  lines.push(`    for (var kIdx = 1; kIdx <= ${propExpr}.numKeys; kIdx++) {`);
-  lines.push(`      var inf = ${fmt(easingToAeInfluence(sorted[0].easing).inInfluence)};`);
-  lines.push(`      var easeObj = new KeyframeEase(0, Math.max(0.1, Math.min(100, inf)));`);
-  lines.push(`      ${propExpr}.setTemporalEaseAtKey(kIdx, [easeObj], [easeObj]);`);
-  lines.push(`    }`);
+  const { inInfluence, outInfluence } = easingToAeInfluence(sorted[0].easing);
+  lines.push(`    mcApplyEase(${propExpr}, ${fmt(inInfluence)}, ${fmt(outInfluence)});`);
   return lines;
 }
 
@@ -74,7 +73,7 @@ function build2DKeyframesJsx(
   baseX: number,
   kfsY: Keyframe[] | undefined,
   baseY: number,
-  isSpatialPosition: boolean
+  isScale3D: boolean
 ): string[] {
   const hasX = kfsX && kfsX.length > 0;
   const hasY = kfsY && kfsY.length > 0;
@@ -89,23 +88,16 @@ function build2DKeyframesJsx(
   for (const t of times) {
     const vx = evaluateKeyframes(kfsX, baseX, t);
     const vy = evaluateKeyframes(kfsY, baseY, t);
-    lines.push(`    ${propExpr}.setValueAtTime(${fmt(t)}, [${fmt(vx)}, ${fmt(vy)}]);`);
+    if (isScale3D) {
+      lines.push(`    ${propExpr}.setValueAtTime(${fmt(t)}, [${fmt(vx)}, ${fmt(vy)}, 100]);`);
+    } else {
+      lines.push(`    ${propExpr}.setValueAtTime(${fmt(t)}, [${fmt(vx)}, ${fmt(vy)}]);`);
+    }
   }
 
   const refEasing: EasingSpec = kfsX?.[0]?.easing ?? kfsY?.[0]?.easing ?? { type: 'easeOut' };
   const { inInfluence, outInfluence } = easingToAeInfluence(refEasing);
-
-  lines.push(`    for (var kIdx = 1; kIdx <= ${propExpr}.numKeys; kIdx++) {`);
-  lines.push(`      var easeIn = new KeyframeEase(0, ${fmt(inInfluence)});`);
-  lines.push(`      var easeOut = new KeyframeEase(0, ${fmt(outInfluence)});`);
-  if (isSpatialPosition) {
-    lines.push(`      ${propExpr}.setTemporalEaseAtKey(kIdx, [easeIn], [easeOut]);`);
-  } else {
-    lines.push(
-      `      ${propExpr}.setTemporalEaseAtKey(kIdx, [easeIn, easeIn], [easeOut, easeOut]);`
-    );
-  }
-  lines.push(`    }`);
+  lines.push(`    mcApplyEase(${propExpr}, ${fmt(inInfluence)}, ${fmt(outInfluence)});`);
   return lines;
 }
 
@@ -119,7 +111,9 @@ function buildAnimatorJsx(
   const propsVar = `animProps_${idx}`;
   const selVar = `animSel_${idx}`;
 
-  lines.push(`    var ${animVar} = ${layerVar}.Text.Animators.addProperty("ADBE Text Animator");`);
+  lines.push(
+    `    var ${animVar} = ${layerVar}.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");`
+  );
   lines.push(`    ${animVar}.name = ${es3String(animator.name)};`);
   lines.push(`    ${animVar}.enabled = ${animator.enabled ? 'true' : 'false'};`);
   lines.push(`    var ${propsVar} = ${animVar}.property("ADBE Text Animator Properties");`);
@@ -131,8 +125,10 @@ function buildAnimatorJsx(
   if (posX || posY) {
     const dx = posX ? (exitPolarity ? posX.finalValue : posX.initialValue) : 0;
     const dy = posY ? (exitPolarity ? posY.finalValue : posY.initialValue) : 0;
-    lines.push(`    var pProp_${idx} = ${propsVar}.addProperty("ADBE Text Position 3D");`);
-    lines.push(`    pProp_${idx}.setValue([${fmt(dx)}, ${fmt(dy)}, 0]);`);
+    lines.push(`    try {`);
+    lines.push(`      var pProp_${idx} = ${propsVar}.addProperty("ADBE Text Position 3D");`);
+    lines.push(`      if (pProp_${idx}) pProp_${idx}.setValue([${fmt(dx)}, ${fmt(dy)}, 0]);`);
+    lines.push(`    } catch (ePos_${idx}) {}`);
   }
 
   const scale = animator.properties.find((p) => p.property === 'scale');
@@ -142,22 +138,28 @@ function buildAnimatorJsx(
     const uniform = scale ? (exitPolarity ? scale.finalValue : scale.initialValue) : 100;
     const sx = scaleXProp ? (exitPolarity ? scaleXProp.finalValue : scaleXProp.initialValue) : uniform;
     const sy = scaleYProp ? (exitPolarity ? scaleYProp.finalValue : scaleYProp.initialValue) : uniform;
-    lines.push(`    var sProp_${idx} = ${propsVar}.addProperty("ADBE Text Scale 3D");`);
-    lines.push(`    sProp_${idx}.setValue([${fmt(sx)}, ${fmt(sy)}, 100]);`);
+    lines.push(`    try {`);
+    lines.push(`      var sProp_${idx} = ${propsVar}.addProperty("ADBE Text Scale 3D");`);
+    lines.push(`      if (sProp_${idx}) sProp_${idx}.setValue([${fmt(sx)}, ${fmt(sy)}, 100]);`);
+    lines.push(`    } catch (eScale_${idx}) {}`);
   }
 
   const rot = animator.properties.find((p) => p.property === 'rotation');
   if (rot) {
     const rv = exitPolarity ? rot.finalValue : rot.initialValue;
-    lines.push(`    var rProp_${idx} = ${propsVar}.addProperty("ADBE Text Rotation");`);
-    lines.push(`    rProp_${idx}.setValue(${fmt(rv)});`);
+    lines.push(`    try {`);
+    lines.push(`      var rProp_${idx} = ${propsVar}.addProperty("ADBE Text Rotation");`);
+    lines.push(`      if (rProp_${idx}) rProp_${idx}.setValue(${fmt(rv)});`);
+    lines.push(`    } catch (eRot_${idx}) {}`);
   }
 
   const skewXProp = animator.properties.find((p) => p.property === 'skewX');
   if (skewXProp) {
     const skv = exitPolarity ? skewXProp.finalValue : skewXProp.initialValue;
-    lines.push(`    var skProp_${idx} = ${propsVar}.addProperty("ADBE Text Skew");`);
-    lines.push(`    skProp_${idx}.setValue(${fmt(skv)});`);
+    lines.push(`    try {`);
+    lines.push(`      var skProp_${idx} = ${propsVar}.addProperty("ADBE Text Skew");`);
+    lines.push(`      if (skProp_${idx}) skProp_${idx}.setValue(${fmt(skv)});`);
+    lines.push(`    } catch (eSkew_${idx}) {}`);
   }
 
   const fwProp = animator.properties.find((p) => p.property === 'fontWeight');
@@ -170,26 +172,32 @@ function buildAnimatorJsx(
   const op = animator.properties.find((p) => p.property === 'opacity');
   if (op) {
     const ov = exitPolarity ? op.finalValue : op.initialValue;
-    lines.push(`    var oProp_${idx} = ${propsVar}.addProperty("ADBE Text Opacity");`);
-    lines.push(`    oProp_${idx}.setValue(${fmt(ov)});`);
+    lines.push(`    try {`);
+    lines.push(`      var oProp_${idx} = ${propsVar}.addProperty("ADBE Text Opacity");`);
+    lines.push(`      if (oProp_${idx}) oProp_${idx}.setValue(${fmt(ov)});`);
+    lines.push(`    } catch (eOp_${idx}) {}`);
   }
 
   const tr = animator.properties.find((p) => p.property === 'tracking');
   if (tr) {
     const tv = exitPolarity ? tr.finalValue : tr.initialValue;
-    lines.push(`    var tProp_${idx} = ${propsVar}.addProperty("ADBE Text Tracking Amount");`);
-    lines.push(`    tProp_${idx}.setValue(${fmt(tv)});`);
+    lines.push(`    try {`);
+    lines.push(`      var tProp_${idx} = ${propsVar}.addProperty("ADBE Text Tracking Amount");`);
+    lines.push(`      if (tProp_${idx}) tProp_${idx}.setValue(${fmt(tv)});`);
+    lines.push(`    } catch (eTr_${idx}) {}`);
   }
 
   const bl = animator.properties.find((p) => p.property === 'blur');
   if (bl) {
     const bv = exitPolarity ? bl.finalValue : bl.initialValue;
-    lines.push(`    var bProp_${idx} = ${propsVar}.addProperty("ADBE Text Blur");`);
-    lines.push(`    bProp_${idx}.setValue([${fmt(bv)}, ${fmt(bv)}]);`);
+    lines.push(`    try {`);
+    lines.push(`      var bProp_${idx} = ${propsVar}.addProperty("ADBE Text Blur");`);
+    lines.push(`      if (bProp_${idx}) bProp_${idx}.setValue([${fmt(bv)}, ${fmt(bv)}]);`);
+    lines.push(`    } catch (eBl_${idx}) {}`);
   }
 
   // Add Expression Selector
-  // AE Based On enum: 1 = Characters, 2 = Characters Excluding Spaces, 3 = Words, 4 = Lines
+  // AE Based On enum ("ADBE Text Range Type2"): 1 = Characters, 2 = Characters Excluding Spaces, 3 = Words, 4 = Lines
   const basedOn =
     animator.target === 'character'
       ? 2
@@ -204,10 +212,10 @@ function buildAnimatorJsx(
   lines.push(
     `    var ${selVar} = ${animVar}.property("ADBE Text Selectors").addProperty("ADBE Text Expressible Selector");`
   );
-  lines.push(`    ${selVar}.property("ADBE Text Expressible Based On").setValue(${basedOn});`);
-  lines.push(
-    `    ${selVar}.property("ADBE Text Expressible Amount").expression = ${es3String(selExpr)};`
-  );
+  lines.push(`    var ${selVar}_basedOn = ${selVar}.property("ADBE Text Range Type2");`);
+  lines.push(`    if (${selVar}_basedOn) { ${selVar}_basedOn.setValue(${basedOn}); }`);
+  lines.push(`    var ${selVar}_amount = ${selVar}.property("ADBE Text Expressible Amount");`);
+  lines.push(`    if (${selVar}_amount) { ${selVar}_amount.expression = ${es3String(selExpr)}; }`);
 
   return lines;
 }
@@ -220,65 +228,89 @@ function buildEffectsJsx(layerVar: string, effects: LayerEffectSpec[]): string[]
     if (!fx.enabled) return;
     if (fx.type === 'gaussianBlur') {
       const radius = Number(fx.params.radius ?? 8);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxBlur_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");`
+        `      var fxBlur_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");`
       );
-      lines.push(`    fxBlur_${i}.property("ADBE Gaussian Blur 2-0001").setValue(${fmt(radius)});`);
+      lines.push(`      if (fxBlur_${i}) fxBlur_${i}.property("ADBE Gaussian Blur 2-0001").setValue(${fmt(radius)});`);
+      lines.push(`    } catch (eFxBlur_${i}) {}`);
     } else if (fx.type === 'dropShadow') {
       const rgb = hexToAeRgb(String(fx.params.color ?? '#000000'));
       const op = Math.round(Math.max(0, Math.min(1, Number(fx.params.opacity ?? 0.6))) * 255);
       const angle = Number(fx.params.angle ?? 135);
       const dist = Number(fx.params.distance ?? 14);
       const blur = Number(fx.params.blur ?? 20);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxShadow_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Drop Shadow");`
+        `      var fxShadow_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Drop Shadow");`
       );
+      lines.push(`      if (fxShadow_${i}) {`);
       lines.push(
-        `    fxShadow_${i}.property("ADBE Drop Shadow-0001").setValue([${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 1]);`
+        `        fxShadow_${i}.property("ADBE Drop Shadow-0001").setValue([${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 1]);`
       );
-      lines.push(`    fxShadow_${i}.property("ADBE Drop Shadow-0002").setValue(${op});`);
-      lines.push(`    fxShadow_${i}.property("ADBE Drop Shadow-0003").setValue(${fmt(angle)});`);
-      lines.push(`    fxShadow_${i}.property("ADBE Drop Shadow-0004").setValue(${fmt(dist)});`);
-      lines.push(`    fxShadow_${i}.property("ADBE Drop Shadow-0005").setValue(${fmt(blur)});`);
+      lines.push(`        fxShadow_${i}.property("ADBE Drop Shadow-0002").setValue(${op});`);
+      lines.push(`        fxShadow_${i}.property("ADBE Drop Shadow-0003").setValue(${fmt(angle)});`);
+      lines.push(`        fxShadow_${i}.property("ADBE Drop Shadow-0004").setValue(${fmt(dist)});`);
+      lines.push(`        fxShadow_${i}.property("ADBE Drop Shadow-0005").setValue(${fmt(blur)});`);
+      lines.push(`      }`);
+      lines.push(`    } catch (eFxSh_${i}) {}`);
     } else if (fx.type === 'glow') {
       const intensity = Number(fx.params.intensity ?? 0.7);
       const radius = Number(fx.params.radius ?? 26);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxGlow_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Glo2");`
+        `      var fxGlow_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Glo2");`
       );
-      lines.push(`    fxGlow_${i}.property("ADBE Glo2-0002").setValue(${fmt(radius)});`);
-      lines.push(`    fxGlow_${i}.property("ADBE Glo2-0003").setValue(${fmt(intensity)});`);
+      lines.push(`      if (fxGlow_${i}) {`);
+      lines.push(`        fxGlow_${i}.property("ADBE Glo2-0003").setValue(${fmt(radius)});`);
+      lines.push(`        fxGlow_${i}.property("ADBE Glo2-0004").setValue(${fmt(intensity)});`);
+      lines.push(`      }`);
+      lines.push(`    } catch (eFxGl_${i}) {}`);
     } else if (fx.type === 'lightSweep') {
+      lines.push(`    try {`);
       lines.push(
-        `    var fxSweep_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("CC Light Sweep");`
+        `      ${layerVar}.property("ADBE Effect Parade").addProperty("CC Light Sweep");`
       );
+      lines.push(`    } catch (eFxSw_${i}) {}`);
     } else if (fx.type === 'echoTrail') {
       const copies = Number(fx.params.copies ?? 4);
       const interval = -Number(fx.params.interval ?? 0.06);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxEcho_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Echo");`
+        `      var fxEcho_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Echo");`
       );
-      lines.push(`    fxEcho_${i}.property("ADBE Echo-0001").setValue(${fmt(interval)});`);
-      lines.push(`    fxEcho_${i}.property("ADBE Echo-0002").setValue(${fmt(copies)});`);
+      lines.push(`      if (fxEcho_${i}) {`);
+      lines.push(`        fxEcho_${i}.property("ADBE Echo-0001").setValue(${fmt(interval)});`);
+      lines.push(`        fxEcho_${i}.property("ADBE Echo-0002").setValue(${fmt(copies)});`);
+      lines.push(`      }`);
+      lines.push(`    } catch (eFxEc_${i}) {}`);
     } else if (fx.type === 'pixelate') {
       const blocks = Math.max(8, Math.round(1920 / Math.max(4, Number(fx.params.maxBlock ?? 24))));
+      lines.push(`    try {`);
       lines.push(
-        `    var fxMosaic_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Mosaic");`
+        `      var fxMosaic_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Mosaic");`
       );
-      lines.push(`    fxMosaic_${i}.property("ADBE Mosaic-0001").setValue(${blocks});`);
-      lines.push(`    fxMosaic_${i}.property("ADBE Mosaic-0002").setValue(${Math.round(blocks * 0.5625)});`);
+      lines.push(`      if (fxMosaic_${i}) {`);
+      lines.push(`        fxMosaic_${i}.property("ADBE Mosaic-0001").setValue(${blocks});`);
+      lines.push(`        fxMosaic_${i}.property("ADBE Mosaic-0002").setValue(${Math.round(blocks * 0.5625)});`);
+      lines.push(`      }`);
+      lines.push(`    } catch (eFxMos_${i}) {}`);
     } else if (fx.type === 'waveDistort') {
       const amp = Number(fx.params.amplitude ?? 18);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxWave_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Wave Warp");`
+        `      var fxWave_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Wave Warp");`
       );
-      lines.push(`    fxWave_${i}.property("ADBE Wave Warp-0002").setValue(${fmt(amp)});`);
+      lines.push(`      if (fxWave_${i}) fxWave_${i}.property("ADBE Wave Warp-0002").setValue(${fmt(amp)});`);
+      lines.push(`    } catch (eFxWv_${i}) {}`);
     } else if (fx.type === 'posterizeTime') {
       const fps = Number(fx.params.fps ?? 6);
+      lines.push(`    try {`);
       lines.push(
-        `    var fxPost_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Posterize Time");`
+        `      var fxPost_${i} = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Posterize Time");`
       );
-      lines.push(`    fxPost_${i}.property("ADBE Posterize Time-0001").setValue(${fmt(fps)});`);
+      lines.push(`      if (fxPost_${i}) fxPost_${i}.property("ADBE Posterize Time-0001").setValue(${fmt(fps)});`);
+      lines.push(`    } catch (eFxPost_${i}) {}`);
     } else if (fx.type === 'motionBlur') {
       hasMotionBlur = true;
     } else {
@@ -318,7 +350,8 @@ function buildLayerJsx(
           : 'ParagraphJustification.CENTER_JUSTIFY';
     const psFont = mapFontPostScriptHint(ts.fontFamily, ts.fontWeight);
 
-    lines.push(`    var ${layerVar} = comp.layers.addText(${es3String(ts.text)});`);
+    const aeText = (ts.text || '').replace(/\r?\n/g, '\r');
+    lines.push(`    var ${layerVar} = comp.layers.addText(${es3String(aeText)});`);
     lines.push(`    ${layerVar}.name = ${es3String(layer.name)};`);
     lines.push(`    var textProp = ${layerVar}.property("Source Text");`);
     lines.push(`    var textDoc = textProp.value;`);
@@ -333,8 +366,8 @@ function buildLayerJsx(
       lines.push(`    textDoc.applyStroke = false;`);
     }
     lines.push(`    textDoc.justification = ${justConst};`);
-    lines.push(`    textDoc.tracking = ${fmt(layer.baseTransform.tracking)};`);
-    lines.push(`    textDoc.leading = ${fmt(ts.fontSize * (ts.lineHeight || 1.15))};`);
+    lines.push(`    try { textDoc.tracking = ${fmt(layer.baseTransform.tracking)}; } catch (trErr) {}`);
+    lines.push(`    try { textDoc.leading = ${fmt(ts.fontSize * (ts.lineHeight || 1.15))}; } catch (ldErr) {}`);
     lines.push(`    try {`);
     lines.push(`      textDoc.font = ${es3String(psFont)};`);
     lines.push(`    } catch (fontErr) {`);
@@ -342,13 +375,16 @@ function buildLayerJsx(
     lines.push(`    }`);
     lines.push(`    textProp.setValue(textDoc);`);
 
-    // Center anchor point nicely to bounding box center when centered
-    lines.push(`    var rect = ${layerVar}.sourceRectAtTime(${fmt(Math.min(layer.outPoint * 0.5, 0.5))}, false);`);
+    // Center anchor point cleanly to bounding box center when centered
+    const rectSampleTime = Math.max(layer.inPoint + 0.05, Math.min(layer.outPoint - 0.05, (layer.inPoint + layer.outPoint) * 0.5));
+    lines.push(`    try {`);
+    lines.push(`      var rect = ${layerVar}.sourceRectAtTime(${fmt(rectSampleTime)}, false);`);
     lines.push(
-      `    var anchorX = ${ts.textAlign === 'left' ? 'rect.left' : ts.textAlign === 'right' ? 'rect.left + rect.width' : 'rect.left + rect.width / 2'};`
+      `      var anchorX = ${ts.textAlign === 'left' ? 'rect.left' : ts.textAlign === 'right' ? 'rect.left + rect.width' : 'rect.left + rect.width / 2'};`
     );
-    lines.push(`    var anchorY = rect.top + rect.height / 2;`);
-    lines.push(`    ${layerVar}.property("Anchor Point").setValue([anchorX, anchorY]);`);
+    lines.push(`      var anchorY = rect.top + rect.height / 2;`);
+    lines.push(`      ${layerVar}.property("Anchor Point").setValue([anchorX, anchorY]);`);
+    lines.push(`    } catch (rectErr) {}`);
   } else if (layer.type === 'shape' && layer.shapeStyle) {
     const ss = layer.shapeStyle;
     const fillRgb = hexToAeRgb(ss.fillColor);
@@ -386,9 +422,8 @@ function buildLayerJsx(
   }
 
   lines.push(`    ${layerVar}.enabled = ${layer.enabled ? 'true' : 'false'};`);
-  lines.push(`    ${layerVar}.locked = ${layer.locked ? 'true' : 'false'};`);
   lines.push(`    ${layerVar}.inPoint = ${fmt(layer.inPoint)};`);
-  lines.push(`    ${layerVar}.outPoint = ${fmt(layer.outPoint)};`);
+  lines.push(`    ${layerVar}.outPoint = ${fmt(Math.max(layer.inPoint + 0.1, layer.outPoint))};`);
 
   const bt = layer.baseTransform;
   lines.push(`    var posProp = ${layerVar}.property("Position");`);
@@ -400,12 +435,12 @@ function buildLayerJsx(
       bt.x,
       layer.keyframes.positionY,
       bt.y,
-      true
+      false
     )
   );
 
   lines.push(`    var scaleProp = ${layerVar}.property("Scale");`);
-  lines.push(`    scaleProp.setValue([${fmt(bt.scaleX)}, ${fmt(bt.scaleY)}]);`);
+  lines.push(`    scaleProp.setValue([${fmt(bt.scaleX)}, ${fmt(bt.scaleY)}, 100]);`);
   lines.push(
     ...build2DKeyframesJsx(
       'scaleProp',
@@ -413,7 +448,7 @@ function buildLayerJsx(
       bt.scaleX,
       layer.keyframes.scaleY,
       bt.scaleY,
-      false
+      true
     )
   );
 
@@ -426,14 +461,16 @@ function buildLayerJsx(
   lines.push(...build1DKeyframesJsx('opProp', layer.keyframes.opacity));
 
   if (bt.blur > 0 || (layer.keyframes.blur && layer.keyframes.blur.length > 0)) {
+    lines.push(`    try {`);
     lines.push(
-      `    var baseBlurFx = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");`
+      `      var baseBlurFx = ${layerVar}.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");`
     );
     lines.push(
-      `    var baseBlurProp = baseBlurFx.property("ADBE Gaussian Blur 2-0001");`
+      `      var baseBlurProp = baseBlurFx.property("ADBE Gaussian Blur 2-0001");`
     );
-    lines.push(`    baseBlurProp.setValue(${fmt(bt.blur)});`);
+    lines.push(`      baseBlurProp.setValue(${fmt(bt.blur)});`);
     lines.push(...build1DKeyframesJsx('baseBlurProp', layer.keyframes.blur));
+    lines.push(`    } catch (eBaseBlur) {}`);
   }
 
   if (layer.type === 'text' && layer.textAnimators.length > 0) {
@@ -443,6 +480,9 @@ function buildLayerJsx(
   }
 
   lines.push(...buildEffectsJsx(layerVar, layer.effects));
+  if (layer.locked) {
+    lines.push(`    ${layerVar}.locked = true;`);
+  }
   lines.push(`  })();`);
   lines.push(``);
   return lines;
@@ -459,11 +499,35 @@ export function generateJSX(spec: AnimationSpec): string {
     `// Composition: ${comp.name} (${comp.width}x${comp.height} @ ${comp.fps}fps, ${comp.duration}s)`,
     `// ============================================================================`,
     `(function () {`,
+    `  if (typeof app === "undefined" || typeof app.beginUndoGroup !== "function") {`,
+    `    if (typeof WScript !== "undefined") {`,
+    `      WScript.Echo("Run this script inside Adobe After Effects: File -> Scripts -> Run Script File...");`,
+    `    }`,
+    `    return;`,
+    `  }`,
+    `  function mcApplyEase(prop, inInf, outInf) {`,
+    `    if (!prop || prop.numKeys === 0) return;`,
+    `    var cIn = Math.max(0.1, Math.min(100, inInf));`,
+    `    var cOut = Math.max(0.1, Math.min(100, outInf));`,
+    `    var eIn = new KeyframeEase(0, cIn);`,
+    `    var eOut = new KeyframeEase(0, cOut);`,
+    `    for (var k = 1; k <= prop.numKeys; k++) {`,
+    `      try {`,
+    `        if (prop.propertyValueType === PropertyValueType.ThreeD) {`,
+    `          prop.setTemporalEaseAtKey(k, [eIn, eIn, eIn], [eOut, eOut, eOut]);`,
+    `        } else if (prop.propertyValueType === PropertyValueType.TwoD) {`,
+    `          prop.setTemporalEaseAtKey(k, [eIn, eIn], [eOut, eOut]);`,
+    `        } else {`,
+    `          prop.setTemporalEaseAtKey(k, [eIn], [eOut]);`,
+    `        }`,
+    `      } catch (easeErr) {}`,
+    `    }`,
+    `  }`,
     `  if (!app.project) {`,
     `    app.newProject();`,
     `  }`,
     `  var missingFonts = [];`,
-    `  app.beginUndoGroup("MotionCraft: ${comp.name.replace(/"/g, '\\"')}");`,
+    `  app.beginUndoGroup(${es3String(`MotionCraft: ${comp.name}`)});`,
     `  try {`,
     `    var comp = app.project.items.addComp(`,
     `      ${es3String(comp.name)},`,
@@ -483,7 +547,6 @@ export function generateJSX(spec: AnimationSpec): string {
     `      ${Math.round(comp.height)},`,
     `      1`,
     `    );`,
-    `    bgLayer.locked = true;`,
   ];
 
   if (comp.backgroundGradient?.enabled) {
@@ -498,14 +561,20 @@ export function generateJSX(spec: AnimationSpec): string {
     const ex = cx + Math.cos(angleRad) * dist;
     const ey = cy + Math.sin(angleRad) * dist;
 
+    lines.push(`    try {`);
     lines.push(
-      `    var bgRamp = bgLayer.property("ADBE Effect Parade").addProperty("ADBE Ramp");`
+      `      var bgRamp = bgLayer.property("ADBE Effect Parade").addProperty("ADBE Ramp");`
     );
-    lines.push(`    bgRamp.property("ADBE Ramp-0001").setValue([${fmt(sx)}, ${fmt(sy)}]);`);
-    lines.push(`    bgRamp.property("ADBE Ramp-0002").setValue([${startRgb[0]}, ${startRgb[1]}, ${startRgb[2]}, 1]);`);
-    lines.push(`    bgRamp.property("ADBE Ramp-0003").setValue([${fmt(ex)}, ${fmt(ey)}]);`);
-    lines.push(`    bgRamp.property("ADBE Ramp-0004").setValue([${endRgb[0]}, ${endRgb[1]}, ${endRgb[2]}, 1]);`);
+    lines.push(`      if (bgRamp) {`);
+    lines.push(`        bgRamp.property("ADBE Ramp-0001").setValue([${fmt(sx)}, ${fmt(sy)}]);`);
+    lines.push(`        bgRamp.property("ADBE Ramp-0002").setValue([${startRgb[0]}, ${startRgb[1]}, ${startRgb[2]}, 1]);`);
+    lines.push(`        bgRamp.property("ADBE Ramp-0003").setValue([${fmt(ex)}, ${fmt(ey)}]);`);
+    lines.push(`        bgRamp.property("ADBE Ramp-0004").setValue([${endRgb[0]}, ${endRgb[1]}, ${endRgb[2]}, 1]);`);
+    lines.push(`      }`);
+    lines.push(`    } catch (eRamp) {}`);
   }
+
+  lines.push(`    bgLayer.locked = true;`);
 
   lines.push(``);
 
